@@ -31,7 +31,7 @@ namespace ApiSandbox
             bool corrections = false, pauseCorrection = false;
             int port = 8080;
             string data = Path.Combine(Directory.GetCurrentDirectory(), "sandbox-data");
-            bool fresh = false, unstarted = false;
+            bool fresh = false;
             for (int i = 0; i < args.Length; i++)
             {
                 switch (args[i])
@@ -40,11 +40,10 @@ namespace ApiSandbox
                     case "--exercise-corrections": corrections = true; break;
                     case "--port": port = int.Parse(args[++i]); break;
                     case "--data": data = Path.GetFullPath(args[++i]); break;
-                    case "--unstarted": unstarted = true; break;
                     case "--fresh": fresh = true; break;
                     case "-h":
                     case "--help":
-                        Console.WriteLine("ApiSandbox [--port 8080] [--data DIR] [--fresh] [--unstarted]");
+                        Console.WriteLine("ApiSandbox [--port 8080] [--data DIR] [--fresh]");
                         return 0;
                 }
             }
@@ -86,7 +85,7 @@ namespace ApiSandbox
             Guid eventId = DemoEvent.FindOrCreate(eventDir);
             EventManager eventManager = loop.Run(() => new EventManager(profile));
             DemoEvent.Load(eventManager, eventId);
-            loop.Run(() => { DemoEvent.FillIfEmpty(eventManager, unstarted); return true; });
+            loop.Run(() => { DemoEvent.FillIfEmpty(eventManager, args.Contains("--unstarted")); return true; });
 
             loop.Every = () => eventManager.Update(new GameTime());
             UIEvents.Watch(eventManager);
@@ -312,7 +311,7 @@ namespace ApiSandbox
         // First run only: pilots, a finished time-trial round with split-gate
         // crossings (so lap corrections have something to anchor to), and an
         // un-run race round.
-        public static void FillIfEmpty(EventManager em, bool unstarted)
+        public static void FillIfEmpty(EventManager em, bool unstarted = false)
         {
             if (em.Event.Pilots.Any())
                 return;
