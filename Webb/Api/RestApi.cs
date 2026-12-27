@@ -563,12 +563,12 @@ namespace Webb.Api
             return new ApiInfoDto
             {
                 Capabilities = Capabilities(r.Caller.Role),
-                HistoryErrors = HistoryErrors,
                 Product = "FPVTrackside",
                 Version = (Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly()).GetName().Version?.ToString(),
                 ApiVersion = Version,
                 EventId = eventManager.EventId,
                 EventName = eventManager.Event?.Name,
+                HistoryErrors = HistoryErrors,
                 CanWrite = r.Caller.Role > ApiRole.None,
                 Role = ApiAuth.RoleKey(r.Caller.Role),
                 SignedInAs = r.Caller.Name,

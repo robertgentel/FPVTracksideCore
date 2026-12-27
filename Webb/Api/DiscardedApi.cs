@@ -109,14 +109,24 @@ namespace Webb.Api
         {
             Directory.CreateDirectory(dir);
             string path = Path.Combine(dir, snapshot.SnapshotId + ".json");
-            using (var stream = new FileStream(path + ".tmp", FileMode.CreateNew, FileAccess.Write))
-            using (var writer = new StreamWriter(stream))
+            string temp = path + ".tmp";
+            try
             {
-                writer.Write(ApiJson.Serialize(snapshot));
-                writer.Flush();
-                stream.Flush(true);
+                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write))
+                using (var writer = new StreamWriter(stream))
+                {
+                    writer.Write(ApiJson.Serialize(snapshot));
+                    writer.Flush();
+                    stream.Flush(true);
+                }
+                File.Move(temp, path);
             }
-            File.Move(path + ".tmp", path);
+            catch
+            {
+                try { File.Delete(temp); }
+                catch { /* Preserve the original storage error. */ }
+                throw;
+            }
         }
 
         private List<DiscardedRaceDto> Discarded()

@@ -61,13 +61,13 @@ namespace Webb.Api
     [Doc("What this server is and what it is running.")]
     public class ApiInfoDto
     {
-        [Doc("History snapshots lost since this event was opened.")] public int HistoryErrors { get; set; }
         [Doc("Optional, versioned extensions.")] public Dictionary<string, int> Capabilities { get; set; }
         [Doc("Always \"FPVTrackside\".")] public string Product { get; set; }
         [Doc("FPVTrackside build version.")] public string Version { get; set; }
         [Doc("API version. Breaking changes get a new /api/vN prefix.")] public int ApiVersion { get; set; }
         [Doc("ID of the event open in FPVTrackside.")] public Guid EventId { get; set; }
         [Doc("Name of the open event.")] public string EventName { get; set; }
+        [Doc("History snapshots lost since this event was opened.")] public int HistoryErrors { get; set; }
         [Doc("Whether this caller may make any changes.")] public bool CanWrite { get; set; }
         [Doc("What this caller may change: none (read only), seeder, operator or admin. See /auth/me.", Values = new[] { "none", "seeder", "operator", "admin" })] public string Role { get; set; }
         [Doc("Who this caller is: a user's name, \"This computer\" or FPV_API_TOKEN. Empty when not signed in.")] public string SignedInAs { get; set; }
