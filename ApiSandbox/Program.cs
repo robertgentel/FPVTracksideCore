@@ -31,7 +31,7 @@ namespace ApiSandbox
             bool corrections = false, pauseCorrection = false;
             int port = 8080;
             string data = Path.Combine(Directory.GetCurrentDirectory(), "sandbox-data");
-            bool fresh = false;
+            bool fresh = false, unstarted = false;
             for (int i = 0; i < args.Length; i++)
             {
                 switch (args[i])
@@ -40,10 +40,11 @@ namespace ApiSandbox
                     case "--exercise-corrections": corrections = true; break;
                     case "--port": port = int.Parse(args[++i]); break;
                     case "--data": data = Path.GetFullPath(args[++i]); break;
+                    case "--unstarted": unstarted = true; break;
                     case "--fresh": fresh = true; break;
                     case "-h":
                     case "--help":
-                        Console.WriteLine("ApiSandbox [--port 8080] [--data DIR] [--fresh]");
+                        Console.WriteLine("ApiSandbox [--port 8080] [--data DIR] [--fresh] [--unstarted]");
                         return 0;
                 }
             }
@@ -85,7 +86,7 @@ namespace ApiSandbox
             Guid eventId = DemoEvent.FindOrCreate(eventDir);
             EventManager eventManager = loop.Run(() => new EventManager(profile));
             DemoEvent.Load(eventManager, eventId);
-            loop.Run(() => { DemoEvent.FillIfEmpty(eventManager); return true; });
+            loop.Run(() => { DemoEvent.FillIfEmpty(eventManager, unstarted); return true; });
 
             loop.Every = () => eventManager.Update(new GameTime());
             UIEvents.Watch(eventManager);
@@ -311,7 +312,7 @@ namespace ApiSandbox
         // First run only: pilots, a finished time-trial round with split-gate
         // crossings (so lap corrections have something to anchor to), and an
         // un-run race round.
-        public static void FillIfEmpty(EventManager em)
+        public static void FillIfEmpty(EventManager em, bool unstarted)
         {
             if (em.Event.Pilots.Any())
                 return;
@@ -328,7 +329,7 @@ namespace ApiSandbox
             RaceManager rm = em.RaceManager;
             Round tt = em.RoundManager.CreateEmptyRound(EventTypes.TimeTrial);
             DateTime start = DateTime.Now.AddMinutes(-40);
-            for (int heat = 0; heat < 2; heat++)
+            for (int heat = 0; !unstarted && heat < 2; heat++)
             {
                 Race race = rm.AddRaceToRound(tt);
                 rm.SetRacePilots(race, pilots.Skip(heat * 4).Take(4).Select((p, i) => Tuple.Create(p, em.Channels[i * 2])), false);

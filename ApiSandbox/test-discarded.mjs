@@ -56,6 +56,103 @@ try {
   rmSync(plain, {recursive:true, force:true})
 }
 
+// A manual draw can be enrolled before racing. Require the intended
+// event ID so that a delayed request cannot opt in a different event.
+const enable = 'meeting/history/enable'
+const early = mkdtempSync(join(tmpdir(), 'fpv-early-'))
+try {
+  await sandbox(async (api, eventId) => {
+    const dir = join(early, 'events', eventId, 'Discarded')
+    const before = await api('')
+    assert.equal(before.historyEnabled, false)
+    assert.equal(before.historyStartedLate, false)
+    const user = await api('users', 'POST', {name:'Timing desk', password:crypto.randomUUID(), role:'operator'}, 201)
+    const {key} = await api('users/'+user.id+'/keys', 'POST', {label:'Desk'}, 201)
+    await api('users/'+user.id, 'PATCH', {role:'seeder'})
+    await api(enable, 'POST', {eventId}, 403, key)
+    await api(enable, 'POST', {}, 400, environmentToken)
+    await api(enable, 'POST', {eventId:crypto.randomUUID()}, 409, environmentToken)
+    assert.ok(!existsSync(dir))
+    writeFileSync(dir, 'blocked', {flag:'wx'})
+    await api(enable, 'POST', {eventId}, 409, environmentToken)
+    assert.equal((await api('')).historyEnabled, false)
+    assert.equal((await api('')).historyErrors, 0)
+    unlinkSync(dir)
+    await api('users/'+user.id, 'PATCH', {role:'operator'})
+    assert.equal((await api('', 'GET', undefined, 200, key)).role, 'operator')
+    const expected = {eventId, historyEnabled:true, historyStartedLate:false}
+    assert.deepEqual(await api(enable, 'POST', {eventId}, 200, key), expected)
+    assert.ok(existsSync(dir))
+    assert.equal((await api('')).capabilities.discardedRaces, 1)
+    const race = (await api('meeting')).races.find(r=>r.state==='pending')
+    await api('race-control/current', 'PUT', {raceId:race.id})
+    await api('race-control/start', 'POST', {})
+    await api('race-control/stop', 'POST', {})
+    assert.deepEqual(await api(enable, 'POST', {eventId}, 200, environmentToken), expected)
+    await api('races/'+race.id+'/reset', 'POST', {})
+    assert.equal((await api('meeting/discarded')).length, 1)
+  }, early, '--unstarted')
+  await sandbox(async (api, eventId) => {
+    const info = await api('')
+    assert.equal(info.historyEnabled, true)
+    assert.equal(info.historyStartedLate, false)
+    assert.deepEqual(await api(enable, 'POST', {eventId}), {eventId, historyEnabled:true, historyStartedLate:false})
+    assert.equal((await api('meeting/discarded')).length, 1)
+  }, early)
+} finally {
+  rmSync(early, {recursive:true, force:true})
+}
+
+// The default sandbox has two finished races. A late opt-in preserves
+// their results but cannot recreate edits made before the request.
+const late = mkdtempSync(join(tmpdir(), 'fpv-late-'))
+try {
+  await sandbox(async (api, eventId) => {
+    const [one, two] = (await api('meeting')).races.filter(r=>r.state==='finished')
+    await api('races/'+one.id+'/reset', 'POST', {})
+    assert.equal((await api('')).historyEnabled, false)
+    const expected = {eventId, historyEnabled:true, historyStartedLate:true}
+    assert.deepEqual(await api(enable, 'POST', {eventId}, 200, environmentToken), expected)
+    assert.deepEqual(await api('meeting/discarded'), [])
+    const root = 'races/'+two.id
+    assert.deepEqual(await api(root), two)
+    const info = await api('')
+    assert.equal(info.historyStartedLate, true)
+    if (info.capabilities.correctionHistory) {
+      const lap = two.laps.find(l=>l.valid && l.number>0)
+      await api(root+'/detections/'+lap.detectionId, 'PATCH', {valid:false})
+      assert.deepEqual((await api('meeting/corrections')).map(c=>c.phase).sort(), ['after','before'])
+    }
+    await api(root+'/reset', 'POST', {})
+    assert.deepEqual(await api(enable, 'POST', {eventId}), expected)
+  }, late)
+  await sandbox(async (api, eventId) => {
+    const info = await api('')
+    assert.equal(info.historyEnabled, true)
+    assert.equal(info.historyStartedLate, true)
+    assert.deepEqual(await api(enable, 'POST', {eventId}), {eventId, historyEnabled:true, historyStartedLate:true})
+    assert.equal((await api('meeting/discarded')).length, 1)
+  }, late)
+} finally {
+  rmSync(late, {recursive:true, force:true})
+}
+
+const reset = mkdtempSync(join(tmpdir(), 'fpv-reset-'))
+try {
+  await sandbox(async api => {
+    for (const race of (await api('meeting')).races.filter(r=>r.state==='finished'))
+      await api('races/'+race.id+'/reset', 'POST', {})
+    assert.equal((await api('')).historyEnabled, false)
+  }, reset)
+  await sandbox(async (api, eventId) => {
+    assert.ok((await api('meeting')).races.every(r=>r.state==='pending'))
+    assert.equal((await api(enable, 'POST', {eventId})).historyStartedLate, true)
+    assert.deepEqual(await api('meeting/discarded'), [])
+  }, reset)
+} finally {
+  rmSync(reset, {recursive:true, force:true})
+}
+
 let snapshots, raceId, attempt
 try {
   await sandbox(async (api, eventId, request) => {
@@ -74,6 +171,7 @@ try {
     // Fail the snapshot write before any destructive change.
     rmdirSync(blocked)
     writeFileSync(blocked, 'blocked', {flag:'wx'})
+    await api(enable, 'POST', {eventId}, 409)
     assert.equal((await api('')).capabilities.discardedRaces, undefined)
     await api(root + '/reset', 'POST', {}, 500)
     await api('races/' + removed.id, 'DELETE', undefined, 500)

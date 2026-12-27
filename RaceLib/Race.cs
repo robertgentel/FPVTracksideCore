@@ -29,6 +29,9 @@ namespace RaceLib
 
         [Browsable(false)] public Guid AttemptId { get; set; }
         [Browsable(false)] public Guid TimingSessionId { get; set; }
+        // A reset clears Start. Retain just the fact of an earlier start
+        // even when the organizer opted out of recording individual runs.
+        [Browsable(false)] public bool StartedBeforeReset { get; set; }
         [Browsable(false)] public int AttemptNumber { get; set; }
         public List<Lap> Laps { get; set; }
 
@@ -736,6 +739,7 @@ namespace RaceLib
                 GamePoints.Clear();
             }
 
+            StartedBeforeReset |= Started;
             AttemptId = Guid.Empty;
             TimingSessionId = Guid.Empty;
             Start = default(DateTime);

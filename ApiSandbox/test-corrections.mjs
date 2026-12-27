@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
-import {existsSync,mkdtempSync,readFileSync,readdirSync,writeFileSync,mkdirSync,unlinkSync,renameSync} from 'node:fs'
+import {existsSync,mkdtempSync,readFileSync,readdirSync,writeFileSync,unlinkSync,renameSync} from 'node:fs'
 import {createServer} from 'node:net'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
@@ -40,7 +40,11 @@ async function sandbox(test,directory=data,...options) {
     if (!existsSync(folder)) {
       assert.equal(info.capabilities.correctionHistory,undefined)
       assert.equal(info.capabilities.correctionAttribution,undefined)
-      mkdirSync(folder)
+      assert.equal(info.historyEnabled,false)
+      const enabled=await api('meeting/history/enable','POST',{eventId:info.eventId},200,environmentToken)
+      assert.equal(enabled.historyEnabled,true)
+      assert.equal(enabled.eventId,info.eventId)
+      assert.ok(existsSync(folder))
       const blocked=join(folder,'Corrections')
       writeFileSync(blocked,'blocked')
       assert.equal((await api('')).capabilities.correctionHistory,undefined)
