@@ -366,6 +366,8 @@ A call waits up to 15 s for the game loop; if FPVTrackside is frozen (a modal di
 
 ## Discarded races
 
+History is opt-in for each event. A guarded transfer creates its private `Discarded` directory before adding heats. For standalone capture, create that directory inside the event folder before racing. Previewing heats, opening the server and ordinary local racing do not opt in. Retain the directory with the event.
+
 When `discardedRaces: 1` is advertised, an Operator can read `GET /meeting/discarded`. Each item is a snapshot taken immediately before reset or removal, with event ID, snapshot ID, operation, time, full race and all detections. Reconcile against the current race before inferring that the operation completed. Race responses include `attemptId`, `attemptNumber` and `timingSessionId`. A resume changes only the session. Older saved races can have null identifiers.
 
 Capture requires the event server component to be loaded. It cannot restore historical resets made before installation. This is not a continuous recording of every correction.
@@ -374,7 +376,7 @@ Build ApiSandbox in Debug and run `node ApiSandbox/test-discarded.mjs` on an iso
 
 ## Observed corrections
 
-With `correctionHistory: 1`, Operators can read `GET /meeting/corrections`. Each immutable entry contains `eventId`, `snapshotId`, `correctionId`, `phase`, `operation`, `saved`, `race` and `detections`. Pair the `before` and `after` phases by correction ID. They have distinct snapshot IDs. A missing after phase may indicate an interrupted edit. Reconcile it against the saved race. Capture covers manual lap edits and result changes on finished races while the API is subscribed. Retain the original timer evidence.
+Correction history follows the same event opt-in as discarded runs. Unchanged timing echoes and retries do not create additional corrections. With `correctionHistory: 1`, Operators can read `GET /meeting/corrections`. Each immutable entry contains `eventId`, `snapshotId`, `correctionId`, `phase`, `operation`, `saved`, `race` and `detections`. Pair the `before` and `after` phases by correction ID. They have distinct snapshot IDs. A missing after phase may indicate an interrupted edit. Reconcile it against the saved race. Capture covers manual lap edits and result changes on finished races while the API is subscribed. Retain the original timer evidence.
 
 When the API also advertises `correctionAttribution: 1`, both phases include five extra fields. Existing snapshots read back with all five fields null. Never infer an editor from the pilot, the current user or the detection validity classification.
 

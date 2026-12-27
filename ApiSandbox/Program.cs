@@ -91,7 +91,10 @@ namespace ApiSandbox
 
             EventWebServer server = new EventWebServer(eventManager, null, new SandboxRaceControl(eventManager), new ToolColor[0], eventDir.FullName, loop.Invoke);
             if (corrections)
+            {
+                Directory.CreateDirectory(Path.Combine(eventDir.FullName, eventId.ToString(), "Discarded"));
                 loop.Run(() => ExerciseCorrections(eventManager));
+            }
             server.Url = "http://localhost:" + port + "/";
             server.Start();
 
@@ -123,11 +126,13 @@ namespace ApiSandbox
                 new MarshalLap { RaceTime = l.EndRaceTime, Valid = l.Detection.Valid }).ToList();
             laps.Add(new MarshalLap { RaceTime = laps.Last().RaceTime + TimeSpan.FromSeconds(3), Valid = true });
             var message = new MarshalData { RaceID = race.ID, PilotID = pilot.ID, PilotName = pilot.Name, Laps = laps.ToArray() };
-            var receive = typeof(RaceManager).GetMethod("OnRaceMarshal",
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            var timer = manager.TimingSystemManager.AllSystems.OfType<DummyTimingSystem>().First();
+            var receive = (MarshallEventDelegate)typeof(DummyTimingSystem).GetField("OnMarshallEvent",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(timer);
             int currentCount = manager.CurrentRace.Laps.Count;
             int originalCount = race.Laps.Count;
-            receive.Invoke(manager, new object[] { null, message });
+            receive(timer, message);
+            receive(timer, message); // an echo must not record another correction
             if (manager.CurrentRace.Laps.Count != currentCount || race.Laps.Count != originalCount + 1)
                 throw new InvalidOperationException("Marshal correction applied to the wrong heat or lost");
             return true;

@@ -387,13 +387,15 @@ namespace UI.Nodes
 
         protected virtual void OkButton_OnClick(Composition.Input.MouseInputEvent mie)
         {
-            using var correction = RaceManager.BeginCorrection(Race, "lap-editor");
             LapEditorContainer focused = lapContainers.FirstOrDefault(lc => lc.TextEditorFocused);
             if (focused != null)
             {
                 focused.HasFocus = false;
             }
 
+            bool changed = lapContainers.Any(row => row.Lap == null ? row.Valid :
+                row.Splits != null || row.Lap.Detection.Valid != row.Valid || row.Lap.End != row.End);
+            using var correction = changed ? RaceManager.BeginCorrection(Race, "lap-editor") : null;
             foreach (var lc in lapContainers.Where(lc => lc.Lap == null))
             {
                 lc.CreateLap(RaceManager, Race, Pilot);

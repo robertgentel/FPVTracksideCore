@@ -15,7 +15,8 @@ namespace RaceLib
         public IDisposable BeginCorrection(Race race, string operation)
         {
             var observe = CorrectionBoundary;
-            if (observe == null || race == null || !race.Ended || activeCorrection?.Race == race)
+            if (observe == null || race == null || !race.Ended || activeCorrection?.Race == race ||
+                RecordAttempts?.Invoke() != true)
                 return null;
             return new Correction(race, operation, observe);
         }

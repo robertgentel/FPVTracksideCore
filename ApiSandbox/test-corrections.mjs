@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
-import {existsSync,mkdtempSync,readFileSync,writeFileSync} from 'node:fs'
+import {existsSync,mkdtempSync,readFileSync,writeFileSync,mkdirSync,unlinkSync} from 'node:fs'
 import {createServer} from 'node:net'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
@@ -36,6 +36,17 @@ async function sandbox(test,directory=data,...options) {
       info=await api('').catch(()=>null)
     }
     assert.ok(info?.eventId && existsSync(join(directory,'events',info.eventId,'Event.json')))
+    const folder=join(directory,'events',info.eventId,'Discarded')
+    if (!existsSync(folder)) {
+      assert.equal(info.capabilities.correctionHistory,undefined)
+      assert.equal(info.capabilities.correctionAttribution,undefined)
+      mkdirSync(folder)
+      const blocked=join(folder,'Corrections')
+      writeFileSync(blocked,'blocked')
+      assert.equal((await api('')).capabilities.correctionHistory,undefined)
+      unlinkSync(blocked)
+      info=await api('')
+    }
     assert.equal(info.capabilities.correctionHistory,1)
     assert.equal(info.capabilities.correctionAttribution,1)
     await test(api,info.eventId,request)
@@ -61,7 +72,7 @@ await sandbox(async(api,eventId,request)=>{
   const spoof={actor:'Impostor',actorId:crypto.randomUUID(),authVia:'key',source:'marshal'}
   const edit={pilotId:lap.pilotId,invalidate:[lap.detectionId],...spoof}
   const detectionPath=root+'/detections/'+lap.detectionId
-  for(const reason of [' ',123,false,[],{},'x'.repeat(241),'one\ntwo','line\u2028break',token,key,environmentToken,'Bearer bogus','password=bogus','bad\u202Espoof']) {
+  for(const reason of [' ',123,false,[],{},'x'.repeat(241),'one\ntwo','line\u2028break',token,key,environmentToken,'Bearer bogus','ftk_x','fts_','myBearer example','password=bogus','bad\u202Espoof']) {
     const error=await api(root+'/lap-corrections','POST',{...edit,reason},400,token)
     for(const value of [token,key,environmentToken]) assert.ok(!error.includes(value))
   }
@@ -78,6 +89,7 @@ await sandbox(async(api,eventId,request)=>{
     assert.equal(item.actor,account?.name??null)
     assert.equal(item.reason,reason)
   }
+  await api(root+'/lap-corrections','POST',edit,200,token) // exact replay
   const pair=await api('meeting/corrections')
   assert.equal(pair.length,2)
   pair.forEach(item=>checkEditor(item,'session',user,'Gate camera review'))
@@ -113,6 +125,9 @@ await sandbox(async(api,eventId,request)=>{
   assert.equal(all[2].operation,'detection-validity')
   assert.equal(all[8].operation,'add-laps')
   await api('users/'+user.id,'PATCH',{role:'seeder'})
+  const capabilities=(await api('','GET',undefined,200,key)).capabilities
+  for(const flag of ['discardedRaces','correctionHistory','correctionAttribution','guardedAppend','appendReceipts'])
+    assert.equal(capabilities[flag],undefined)
   await api('meeting/corrections','GET',undefined,403,key)
   await api(detectionPath,'PATCH',{valid:false},403,key)
   history=all

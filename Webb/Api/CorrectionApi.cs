@@ -34,18 +34,19 @@ namespace Webb.Api
 
         [ThreadStatic] private static CorrectionEditor editor;
 
-        private static object RunEventHandler(ApiRoute route, ApiRequest request)
+        private object RunEventHandler(ApiRoute route, ApiRequest request)
         {
+            if (!route.Writes || !HistoryEnabled()) return route.Handler(request);
             var previous = editor;
             try
             {
                 var caller = request.Caller;
                 var user = caller.Via == "session" || caller.Via == "key" ? caller.User : null;
-                editor = route.Writes ? new CorrectionEditor
+                editor = new CorrectionEditor
                 {
                     AuthVia = caller.Via, ActorId = user?.Id,
                     Actor = user != null && SafeCorrectionText(user.Name) ? user.Name : null
-                } : null;
+                };
                 return route.Handler(request);
             }
             finally { editor = previous; }
@@ -55,13 +56,14 @@ namespace Webb.Api
         {
             return !string.IsNullOrWhiteSpace(text) && text.Length <= 240 &&
                 !Regex.IsMatch(text, @"[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]") &&
-                !Regex.IsMatch(text, @"ft[sk]_[A-Za-z0-9_-]{6,}|\bBearer\s+|\b(?:password|api[-_ ]?key|token)\s*[:=]",
+                !Regex.IsMatch(text, @"ft[sk]_|Bearer\s+|\b(?:password|api[-_ ]?key|token)\s*[:=]",
                     RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) &&
                 !ApiAuth.ConfiguredTokens().Any(token => text.Contains(token));
         }
 
         private static T CorrectionBody<T>(ApiRequest request) where T : new()
         {
+            if (editor == null) return request.BodyAs<T>();
             // A number or boolean must not silently become an explanation.
             // Reject ambiguous duplicate properties before touching the race.
             if (string.IsNullOrWhiteSpace(request.Body)) return new T();
@@ -84,11 +86,28 @@ namespace Webb.Api
             catch (JsonException) { throw ApiException.BadRequest("invalid correction request"); }
         }
 
+        private void DescribeCorrections(Dictionary<string, int> capabilities)
+        {
+            if (!capabilities.ContainsKey("discardedRaces")) return;
+            try
+            {
+                if (!JournalPathAvailable(Path.Combine(attemptDirectory(), "Discarded", "Corrections"))) return;
+                Corrections();
+                capabilities["correctionHistory"] = 1;
+                capabilities["correctionAttribution"] = 1;
+            }
+            catch (Exception ex) when (ex is ApiException || ex is IOException ||
+                ex is UnauthorizedAccessException || ex is JsonException)
+            {
+                // Keep both flags off if the evidence cannot be read.
+            }
+        }
+
         private void SaveCorrection(Race race, string operation, Guid correctionId, string phase)
         {
             string root = attemptDirectory?.Invoke();
-            if (root == null) return;
-            if (race.Event?.ID != eventManager.EventId)
+            if (!HistoryEnabled()) return;
+            if (root == null || !Directory.Exists(root) || race.Event?.ID != eventManager.EventId)
                 throw ApiException.Conflict("the edited race belongs to another event");
 
             // This subtree is already excluded from unauthenticated static files.
@@ -114,7 +133,10 @@ namespace Webb.Api
             foreach (string file in Directory.EnumerateFiles(dir, "*.json"))
             {
                 var item = JsonConvert.DeserializeObject<CorrectionSnapshotDto>(File.ReadAllText(file));
-                if (item?.EventId != eventManager.EventId || item.Race == null || item.CorrectionId == Guid.Empty ||
+                if (item?.EventId != eventManager.EventId || item.Race == null || item.Race.Id == Guid.Empty ||
+                    item.Race.Laps == null || item.Race.Results == null || item.Race.Pilots == null ||
+                    item.Detections == null || string.IsNullOrWhiteSpace(item.Operation) ||
+                    item.CorrectionId == Guid.Empty ||
                     item.SnapshotId.ToString() != Path.GetFileNameWithoutExtension(file) ||
                     (item.Phase != "before" && item.Phase != "after"))
                     throw ApiException.Conflict("invalid correction snapshot");
