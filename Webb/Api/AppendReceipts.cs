@@ -9,8 +9,8 @@ namespace Webb.Api
 {
     public class AppendReceiptDto
     {
-        public Guid EventId { get; set; }
-        public Guid RequestId { get; set; }
+        [Doc("Event that owns this receipt.")] public Guid EventId { get; set; }
+        [Doc("Client-supplied transfer ID.")] public Guid RequestId { get; set; }
         [Doc("An interrupted append may have written some races.", Values = new[] { "complete", "uncertain" })]
         public string State { get; set; }
         [Doc("Original result on completion, otherwise null. Check the current grid separately.")]
@@ -75,8 +75,6 @@ namespace Webb.Api
             if (record.RoundIds == null || record.RoundIds.Length == 0 || record.RaceIds == null ||
                 record.RaceIds.Length == 0 || string.IsNullOrEmpty(record.RequestHash))
                 return false;
-            // First-generation records retained only the fingerprint and IDs.
-            if (record.Version == 0) return record.Request == null;
             var plan = record.Request;
             return record.Version == 1 && plan != null && !plan.DryRun &&
                 plan.RequestId == record.RequestId && RequestHash(plan) == record.RequestHash &&

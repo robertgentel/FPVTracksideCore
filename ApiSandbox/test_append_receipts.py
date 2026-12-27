@@ -269,26 +269,17 @@ class AppendTests(unittest.TestCase):
                 self.request(path, body, 409)
                 self.assertEqual(len(self.request("meeting")["races"]), len(current["races"]))
 
-                # A new request key cannot bypass a reservation that was
-                # interrupted before its first race was added to the meeting.
-                pending = str(uuid.uuid4())
-                # First-generation records carried only a fingerprint and IDs.
-                reserved = dict(record, requestId=pending, roundIds=[9301], raceIds=[9401])
-                reserved.pop("request")
-                reserved.pop("version")
-                marker = journal.with_name(pending + ".json")
-                marker.write_text(json.dumps(reserved))
-                guard = self.request("meeting?guard=true")["guard"]
-                proposal = {"requestId": str(uuid.uuid4()), "guard": guard, "dryRun": True,
-                            "rounds": [{"externalId": 9301, "races": [{"externalId": 9401, "pilots": seats}]}]}
-                self.request(path, proposal, 409)
-                proposal["rounds"][0]["externalId"] = 9501
-                self.request(path, proposal, 409)
-                proposal["rounds"][0]["races"][0]["externalId"] = 9601
+                # A reservation without a verifiable request cannot protect the grid.
+                proposal = self.plan(self.request("meeting?guard=true"), 9501)
+                proposal["dryRun"] = True
                 self.assertTrue(self.request(path, proposal)["dryRun"])
-                marker.write_text("{")
-                self.request(path + "/" + pending, expected=409)
-                self.request(path, proposal, 409)
+                incomplete = dict(record, version=0)
+                incomplete.pop("request")
+                for invalid in (json.dumps(incomplete), "{"):
+                    journal.write_text(invalid)
+                    self.assertNotIn("appendReceipts", self.request("")["capabilities"])
+                    self.request(lookup, expected=409)
+                    self.request(path, proposal, 409)
 
 
 if __name__ == "__main__":
