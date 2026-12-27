@@ -15,9 +15,14 @@ namespace Webb.Api
         {
             const string tag = "Meeting sync";
 
+            eventCapabilities["guardedAppend"] = 1;
+            eventCapabilities["appendReceipts"] = 1;
             Get("meeting", tag, "The whole meeting in one read", typeof(MeetingDto), Meeting,
                 "Event, channels, pilots, rounds and every race with its line-up, laps and results, plus the selected race. `?laps=false` leaves laps and results out. Everything carries its externalId, so a caller can match it to its own records.",
-                query: new[] { "laps" });
+                query: new[] { "laps", "guard" });
+            Get("meeting/append/{requestId}", tag, "Look up a guarded append receipt in this event", typeof(AppendReceiptDto), AppendReceipt,
+                "Read this after a lost reply. Compare a completed receipt with the current meeting. Never repeat an uncertain write.").Role = ApiRole.Operator;
+            Write("POST", "meeting/append", tag, "Add new rounds with existing pilots under a meeting guard", typeof(AppendRequest), typeof(MeetingSyncResultDto), Append);
             Write("POST", "meeting/sync", tag, "Create or update the meeting from a plan", typeof(MeetingPlanRequest), typeof(MeetingSyncResultDto), Sync,
                 "Idempotent: send the same plan again and nothing changes. Pilots, rounds and races are matched by `externalId` (a pilot also by name, which then takes the externalId). Missing ones are created, changed ones updated. A race that has started or finished is never touched — it is reported as `locked`. With `removeMissing: true`, races that have an externalId, haven't been run and aren't in the plan are deleted. With `dryRun: true` nothing changes and the result says what would.");
             Write("PATCH", "races/{raceId}", "Races", "Change a race's external ID or target laps", typeof(RacePatchRequest), typeof(RaceDto), PatchRace);
@@ -130,6 +135,17 @@ namespace Webb.Api
         private object Meeting(ApiRequest r)
         {
             bool laps = !string.Equals(r.Query["laps"], "false", StringComparison.OrdinalIgnoreCase);
+            MeetingDto meeting = Snapshot(laps);
+            if (r.Query["guard"] == "true")
+            {
+                if (!laps) throw ApiException.BadRequest("a guard requires the full meeting");
+                meeting.Guard = Guard(meeting);
+            }
+            return meeting;
+        }
+
+        private MeetingDto Snapshot(bool laps)
+        {
             List<Race> races = RaceManager.Races.Where(x => x.Valid).OrderBy(x => x.Round?.Order ?? 0).ThenBy(x => x.RaceOrder).ToList();
             return new MeetingDto
             {
@@ -147,6 +163,11 @@ namespace Webb.Api
         private object Sync(ApiRequest r)
         {
             MeetingPlanRequest plan = r.BodyAs<MeetingPlanRequest>();
+            return ApplyPlan(plan);
+        }
+
+        private MeetingSyncResultDto ApplyPlan(MeetingPlanRequest plan, Action<string> checkpoint = null)
+        {
             bool dry = plan.DryRun;
             MeetingSyncResultDto result = new MeetingSyncResultDto { DryRun = dry, Pilots = new List<SyncItemDto>(), Rounds = new List<SyncItemDto>(), Races = new List<SyncItemDto>() };
 
@@ -182,11 +203,13 @@ namespace Webb.Api
                         result.Warnings.Add("round " + pr.ExternalId + ": its race type can't be changed through sync (it is " + round.EventType + ")");
                 }
                 result.Rounds.Add(new SyncItemDto { ExternalId = pr.ExternalId, Id = round?.ID, Action = action });
+                checkpoint?.Invoke("round");
 
                 foreach (PlanRace race in pr.Races ?? new List<PlanRace>())
                 {
                     planned.Add(race.ExternalId);
                     result.Races.Add(SyncRace(race, round, pr.ExternalId, dry));
+                    checkpoint?.Invoke("race");
                 }
             }
 
@@ -425,6 +448,7 @@ namespace Webb.Api
     [Doc("The whole meeting.")]
     public class MeetingDto
     {
+        [Doc("Opaque snapshot token returned with ?guard=true.")] public string Guard { get; set; }
         public EventDto Event { get; set; }
         public List<PilotDto> Pilots { get; set; }
         public List<RoundDto> Rounds { get; set; }

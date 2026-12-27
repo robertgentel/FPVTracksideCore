@@ -61,6 +61,7 @@ namespace Webb.Api
     [Doc("What this server is and what it is running.")]
     public class ApiInfoDto
     {
+        [Doc("Optional, versioned extensions.")] public Dictionary<string, int> Capabilities { get; set; }
         [Doc("Always \"FPVTrackside\".")] public string Product { get; set; }
         [Doc("FPVTrackside build version.")] public string Version { get; set; }
         [Doc("API version. Breaking changes get a new /api/vN prefix.")] public int ApiVersion { get; set; }

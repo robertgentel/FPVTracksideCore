@@ -29,6 +29,7 @@ namespace ApiSandbox
             int port = 8080;
             string data = Path.Combine(Directory.GetCurrentDirectory(), "sandbox-data");
             bool fresh = false;
+            string pauseAppend = null;
             for (int i = 0; i < args.Length; i++)
             {
                 switch (args[i])
@@ -36,9 +37,10 @@ namespace ApiSandbox
                     case "--port": port = int.Parse(args[++i]); break;
                     case "--data": data = Path.GetFullPath(args[++i]); break;
                     case "--fresh": fresh = true; break;
+                    case "--pause-append": pauseAppend = args[++i]; break;
                     case "-h":
                     case "--help":
-                        Console.WriteLine("ApiSandbox [--port 8080] [--data DIR] [--fresh]");
+                        Console.WriteLine("ApiSandbox [--port 8080] [--data DIR] [--fresh] [--pause-append PHASE]");
                         return 0;
                 }
             }
@@ -85,6 +87,18 @@ namespace ApiSandbox
 
             EventWebServer server = new EventWebServer(eventManager, null, new SandboxRaceControl(eventManager), new ToolColor[0], eventDir.FullName, loop.Invoke);
             server.Url = "http://localhost:" + port + "/";
+            // Only a local sandbox argument can enable this. The test harness
+            // waits for the marker and kills this child process externally.
+            if (pauseAppend != null)
+            {
+                server.RestApi.AppendCheckpoint += phase =>
+                {
+                    if (phase != pauseAppend) return;
+                    File.WriteAllText(Path.Combine(dataDir.FullName, "append-paused"), phase);
+                    Thread.Sleep(TimeSpan.FromSeconds(30));
+                    throw new TimeoutException("sandbox append interruption test timed out");
+                };
+            }
             server.Start();
 
             Console.WriteLine("FPVTrackside API sandbox — event \"" + eventManager.Event.Name + "\"");

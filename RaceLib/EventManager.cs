@@ -711,7 +711,10 @@ namespace RaceLib
                     db.Update(pc);
                 }
 
-                if (RaceManager.HasPilot(pi) && !RaceManager.RaceRunning)
+                // Selecting a heat adopts its channels as the event defaults.
+                // Re-seating an already correct pilot changes the saved order.
+                if (RaceManager.HasPilot(pi) && !RaceManager.RaceRunning &&
+                    RaceManager.CurrentRace?.GetChannel(pi)?.ID != c?.ID)
                 {
                     RaceManager.ChangeChannel(c, pi);
                 }

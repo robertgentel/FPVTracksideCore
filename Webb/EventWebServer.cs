@@ -237,6 +237,12 @@ namespace Webb
                 return seederPage;
             }
 
+            if (path.Split('/', '\\').Any(part => part.Equals("Discarded", StringComparison.OrdinalIgnoreCase)))
+            {
+                context.Response.StatusCode = 404;
+                return new byte[0];
+            }
+
             if (requestPath.Length > 0)
             {
                 string action = requestPath[0];

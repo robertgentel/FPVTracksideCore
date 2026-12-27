@@ -360,6 +360,32 @@ The web server runs on its own thread, but FPVTrackside's race engine and screen
 
 A call waits up to 15 s for the game loop; if FPVTrackside is frozen (a modal dialog, a long load) it answers `503 busy` rather than hanging.
 
+## Guarded preparation (optional)
+
+Check the versioned flags in the root response. Fetch a full `GET /meeting?guard=true` while idle. The opaque guard covers the event, current line-ups, timing results and Seeder plans. Refresh and review on 409. A timeout requires reading the actual meeting again before intervening.
+
+* `guardedAppend: 1` enables `POST /meeting/append` (Operator). Use a meeting sync body with `guard`, new rounds and new races only, existing event pilot GUIDs and explicit channels. Preview with `dryRun: true`. Repeat with the same guard and `dryRun: false`. No deletion or pilot editing.
+
+The check and change run on the same UI turn. Selecting a prepared race keeps pilots already assigned to their channels in place.
+
+## Recovering guarded appends
+
+When the root advertises `appendReceipts: 1`, an Operator must supply a stable, non-empty `requestId` GUID when applying a plan with `POST /meeting/append`. Keep that key and the reviewed request locally before sending. A dry run creates no receipt. An accepted append records its reservation before creating any round. An exact retry of the original typed request, including the original guard, returns the original receipt without applying the request again, even after reopening the event. Another payload under that key conflicts.
+
+After an interrupted transfer, first check the open event and read `GET /meeting/append/{requestId}` as an Operator. The response contains `eventId`, `requestId`, `state` and `receipt`.
+
+* `complete` returns the original meeting sync result. Compare the saved GUIDs, external IDs, round and heat order, pilot IDs and actual channel frequencies with the current meeting. An operator may have changed the grid since the append.
+* `uncertain` has a null receipt. Some or all writes may have happened. Inspect the event before taking further action. The server refuses another guarded append with that key or overlapping external IDs.
+* A 404 means this event has no record for the key. Verify the event and the actual grid before deciding whether to resubmit. A corrupt journal requires inspection.
+
+Keep the event's private `Discarded/Appends` folder with its backups. Each new journal entry includes the original typed request, its fingerprint and all reserved external IDs. The request can contain private pilot IDs and round names. Earlier entries may contain only the fingerprint and IDs. The operator API returns the receipt without the request. Completed and unresolved reservations remain in force even if someone removes the grid or restores an older meeting. A new request key cannot reuse these round or race IDs.
+
+For manual recovery, stop submission and save a separate copy of the whole event directory and the desk review. Compare the original request with each round, heat, pilot and channel actually present. Keep existing results and investigate any difference with the race director. Finish an interrupted grid manually in FPVTrackside only after identifying which changes were saved. Keep the original reservation for audit and verify the current grid again. Never delete the journal or regenerate IDs to force a retry. A genuinely different draw needs a new reviewed plan and distinct IDs.
+
+Receipts track server responses. They cannot make the underlying event database transactional. Run one controlling instance per event. The general meeting sync endpoint does not check reservations.
+
+To rehearse with dummy timing, build ApiSandbox in Debug and run `python3 ApiSandbox/test_append_receipts.py -v` on an isolated computer. The test creates temporary events and makes concurrent requests against one controller. Only the sandbox accepts the local `--pause-append` argument. The test stops the child process forcibly after reservation, after the first round, after the first heat, after applying all heats and after publishing the receipt. It reopens the same files each time. This simulates abrupt process termination. It does not test mains power loss, torn filesystem writes or the persistence guarantees of a particular disk.
+
 ## 7. Versioning
 
 `/api/v1` only grows: new endpoints and new fields may appear, existing ones keep their meaning. Ignore fields you don't know. A breaking change would come as `/api/v2`, with v1 kept alongside it.

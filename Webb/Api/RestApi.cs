@@ -26,6 +26,8 @@ namespace Webb.Api
         public const string Prefix = "api/v1";
         public const int Version = 1;
 
+        private readonly Func<string> attemptDirectory;
+        private readonly Dictionary<string, int> eventCapabilities = new Dictionary<string, int>();
         private readonly EventManager eventManager;
         private readonly IRaceControl raceControl;
         private readonly Action<Action> invokeOnUIThread;
@@ -45,6 +47,7 @@ namespace Webb.Api
         public RestApi(EventManager eventManager, IRaceControl raceControl, Action<Action> invokeOnUIThread, Func<string> eventDirectory = null, IAppControl appControl = null, SoundManager soundManager = null)
         {
             this.eventManager = eventManager;
+            attemptDirectory = eventDirectory;
             this.raceControl = raceControl;
             this.app = appControl;
             this.soundManager = soundManager;
@@ -554,6 +557,7 @@ namespace Webb.Api
         {
             return new ApiInfoDto
             {
+                Capabilities = attemptDirectory?.Invoke() == null ? new Dictionary<string, int>() : eventCapabilities,
                 Product = "FPVTrackside",
                 Version = (Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly()).GetName().Version?.ToString(),
                 ApiVersion = Version,
