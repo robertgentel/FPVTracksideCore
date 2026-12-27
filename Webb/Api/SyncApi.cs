@@ -15,8 +15,7 @@ namespace Webb.Api
         {
             const string tag = "Meeting sync";
 
-            eventCapabilities["guardedAppend"] = 1;
-            eventCapabilities["appendReceipts"] = 1;
+            DescribeEvent += DescribeAppend;
             Get("meeting", tag, "The whole meeting in one read", typeof(MeetingDto), Meeting,
                 "Event, channels, pilots, rounds and every race with its line-up, laps and results, plus the selected race. `?laps=false` leaves laps and results out. Everything carries its externalId, so a caller can match it to its own records.",
                 query: new[] { "laps", "guard" });

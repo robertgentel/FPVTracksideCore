@@ -27,7 +27,6 @@ namespace Webb.Api
         public const int Version = 1;
 
         private readonly Func<string> attemptDirectory;
-        private readonly Dictionary<string, int> eventCapabilities = new Dictionary<string, int>();
         private readonly EventManager eventManager;
         private readonly IRaceControl raceControl;
         private readonly Action<Action> invokeOnUIThread;
@@ -557,7 +556,7 @@ namespace Webb.Api
         {
             return new ApiInfoDto
             {
-                Capabilities = attemptDirectory?.Invoke() == null ? new Dictionary<string, int>() : eventCapabilities,
+                Capabilities = Capabilities(r.Caller.Role),
                 Product = "FPVTrackside",
                 Version = (Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly()).GetName().Version?.ToString(),
                 ApiVersion = Version,

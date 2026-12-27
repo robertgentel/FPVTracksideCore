@@ -58,7 +58,7 @@ class AppendTests(unittest.TestCase):
                 self.fail("sandbox did not start")
             event = data / "events" / info["eventId"]
             self.assertTrue((event / "Event.json").is_file())
-            self.assertEqual(info["capabilities"]["appendReceipts"], 1)
+            self.assertEqual(info["capabilities"].get("appendReceipts"), info["capabilities"].get("guardedAppend"))
             yield event
         finally:
             if proc.poll() is None:
@@ -74,6 +74,24 @@ class AppendTests(unittest.TestCase):
                 "rounds": [{"externalId": base, "eventType": "TimeTrial", "name": "Sandbox grid",
                             "races": [{"externalId": base + 1, "pilots": seats},
                                       {"externalId": base + 2, "pilots": seats[::-1]}]}]}
+
+    def test_capabilities_and_stale_preview(self):
+        with tempfile.TemporaryDirectory() as folder, self.sandbox(Path(folder)) as event:
+            for flag in ("appendReceipts", "guardedAppend"):
+                self.assertEqual(self.request("")["capabilities"][flag], 1)
+            before = self.request("meeting?guard=true")
+            body = self.plan(before)
+            self.request("meeting/append", dict(body, dryRun=True))
+            self.assertFalse((event / "Discarded").exists())
+            self.request("event", {"pbLaps": 2}, method="PATCH")
+            self.request("meeting/append", body, 409)
+            self.request("meeting/append/" + body["requestId"], expected=404)
+            self.assertEqual(self.request("meeting")["races"], before["races"])
+            (event / "Discarded").write_text("not a directory")
+            caps = self.request("")["capabilities"]
+            self.assertNotIn("guardedAppend", caps)
+            self.assertNotIn("appendReceipts", caps)
+            self.request("meeting/append", self.plan(self.request("meeting?guard=true")), 409)
 
     def test_select_appended_heats(self):
         with tempfile.TemporaryDirectory() as folder, self.sandbox(Path(folder)):
@@ -239,6 +257,7 @@ class AppendTests(unittest.TestCase):
             damaged["request"]["rounds"][0]["races"][0]["pilots"][0]["channel"] = "R8"
             journal.write_text(json.dumps(damaged))
             with self.sandbox(data):
+                self.assertNotIn("appendReceipts", self.request("")["capabilities"])
                 self.request(lookup, expected=409)
                 self.request(path, body, 409)
 

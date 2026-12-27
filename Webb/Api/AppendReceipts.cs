@@ -29,6 +29,29 @@ namespace Webb.Api
             return root == null ? null : Path.Combine(root, "Discarded", "Appends");
         }
 
+        private void DescribeAppend(System.Collections.Generic.Dictionary<string, int> capabilities)
+        {
+            try
+            {
+                string dir = AppendDirectory();
+                if (dir == null || !JournalPathAvailable(dir)) return;
+                if (Directory.Exists(dir))
+                {
+                    foreach (string file in Directory.EnumerateFiles(dir, "*.json"))
+                    {
+                        if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(file), "D", out var key) ||
+                            ReadAppend(key) == null) return;
+                    }
+                }
+                capabilities["guardedAppend"] = 1;
+                capabilities["appendReceipts"] = 1;
+            }
+            catch (Exception ex) when (ex is ApiException || ex is IOException || ex is UnauthorizedAccessException)
+            {
+                // The normal receipt route still reports the specific error.
+            }
+        }
+
         private sealed class AppendRecord
         {
             public Guid EventId { get; set; }
@@ -128,7 +151,8 @@ namespace Webb.Api
         private MeetingSyncResultDto AppendOnce(AppendRequest plan)
         {
             string dir = AppendDirectory();
-            if (dir == null) throw ApiException.Conflict("no event directory for append receipts");
+            if (dir == null || !Directory.Exists(attemptDirectory()) || !JournalPathAvailable(dir))
+                throw ApiException.Conflict("append receipt storage unavailable");
             var record = new AppendRecord
             {
                 EventId = eventManager.EventId, RequestId = plan.RequestId.GetValueOrDefault(),

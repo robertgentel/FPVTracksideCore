@@ -362,7 +362,7 @@ A call waits up to 15 s for the game loop; if FPVTrackside is frozen (a modal di
 
 ## Guarded preparation (optional)
 
-Check the versioned flags in the root response. Fetch a full `GET /meeting?guard=true` while idle. The opaque guard covers the event, current line-ups, timing results and Seeder plans. Refresh and review on 409. A timeout requires reading the actual meeting again before intervening.
+Both append flags require Operator access and usable receipt storage. A blocked or corrupt journal disables both flags. Check the versioned flags in the root response. Fetch a full `GET /meeting?guard=true` while idle. The opaque guard covers the event, current line-ups, timing results and Seeder plans. Refresh and review on 409. A timeout requires reading the actual meeting again before intervening.
 
 * `guardedAppend: 1` enables `POST /meeting/append` (Operator). Use a meeting sync body with `guard`, new rounds and new races only, existing event pilot GUIDs and explicit channels. Preview with `dryRun: true`. Repeat with the same guard and `dryRun: false`. No deletion or pilot editing.
 
