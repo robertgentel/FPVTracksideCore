@@ -67,6 +67,8 @@ namespace Webb.Api
         [Doc("API version. Breaking changes get a new /api/vN prefix.")] public int ApiVersion { get; set; }
         [Doc("ID of the event open in FPVTrackside.")] public Guid EventId { get; set; }
         [Doc("Name of the open event.")] public string EventName { get; set; }
+        [Doc("History capture is on for this event.")] public bool HistoryEnabled { get; set; }
+        [Doc("A race had started before capture was enabled.")] public bool HistoryStartedLate { get; set; }
         [Doc("History snapshots lost since this event was opened.")] public int HistoryErrors { get; set; }
         [Doc("Whether this caller may make any changes.")] public bool CanWrite { get; set; }
         [Doc("What this caller may change: none (read only), seeder, operator or admin. See /auth/me.", Values = new[] { "none", "seeder", "operator", "admin" })] public string Role { get; set; }

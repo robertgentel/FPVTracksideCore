@@ -13,6 +13,7 @@ namespace DB.JSON
     {
         [Browsable(false), JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public Guid AttemptId { get; set; }
         [Browsable(false), JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public Guid TimingSessionId { get; set; }
+        [Browsable(false), JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool StartedBeforeReset { get; set; }
         [Browsable(false), JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public int AttemptNumber { get; set; }
         public List<Lap> Laps { get; set; }
 

@@ -320,6 +320,8 @@ namespace Webb.Api
 
             RegisterStages();
             RegisterSync();
+            Write("POST", "meeting/history/enable", "Meeting sync", "Enable history for the open event", typeof(EnableHistoryRequest), typeof(EventHistoryDto), EnableHistory,
+                "Use the eventId from the API root. Repeated requests keep the original warning and saved snapshots.", role: ApiRole.Operator);
             DescribeEvent += DescribeDiscarded;
             Get("meeting/discarded", "Meeting sync", "Saved snapshots before reset or removal", typeof(DiscardedRaceDto), r => Discarded(), array: true).Role = ApiRole.Operator;
             RegisterApp();
@@ -568,6 +570,8 @@ namespace Webb.Api
                 ApiVersion = Version,
                 EventId = eventManager.EventId,
                 EventName = eventManager.Event?.Name,
+                HistoryEnabled = HistoryEnabled(),
+                HistoryStartedLate = HistoryStartedLate(),
                 HistoryErrors = HistoryErrors,
                 CanWrite = r.Caller.Role > ApiRole.None,
                 Role = ApiAuth.RoleKey(r.Caller.Role),

@@ -8,6 +8,20 @@ using System.Threading;
 
 namespace Webb.Api
 {
+    [Doc("Turn on history for the open event.")]
+    public class EnableHistoryRequest
+    {
+        [Doc("Expected open event ID from the API root.", Required = true)] public Guid EventId { get; set; }
+    }
+
+    [Doc("History setting for this event.")]
+    public class EventHistoryDto
+    {
+        [Doc("Event to which this setting applies.")] public Guid EventId { get; set; }
+        [Doc("Capture resets and corrections from now on.")] public bool HistoryEnabled { get; set; }
+        [Doc("A race had started before capture was enabled. Earlier changes are missing.")] public bool HistoryStartedLate { get; set; }
+    }
+
     public class DiscardedRaceDto
     {
         [Doc("Event containing the race.")] public Guid EventId { get; set; }
@@ -51,8 +65,67 @@ namespace Webb.Api
             }
         }
 
+        // Only the setting and the late-start warning are persistent. Neither
+        // reading the API root nor starting a race opts anyone into history.
+        private const string LateMarker = "StartedLate";
+        private Guid lateHistoryEvent;
+
+        private bool HistoryStartedLate()
+        {
+            var id = eventManager.EventId;
+            if (id == Guid.Empty || !HistoryEnabled()) return false;
+            if (lateHistoryEvent == id) return true;
+            string root = attemptDirectory?.Invoke();
+            if (root == null || !File.Exists(Path.Combine(root, "Discarded", LateMarker))) return false;
+            lateHistoryEvent = id;
+            return true;
+        }
+
+        private object EnableHistory(ApiRequest request)
+        {
+            var expected = request.BodyAs<EnableHistoryRequest>().EventId;
+            if (expected == Guid.Empty) throw ApiException.BadRequest("eventId is required");
+            if (expected != eventManager.EventId) throw ApiException.Conflict("the open event changed");
+            string root = attemptDirectory?.Invoke();
+            if (!Directory.Exists(root)) throw ApiException.Conflict("race history storage unavailable");
+            string folder = Path.Combine(root, "Discarded");
+
+            // The normal event handler runs on the UI thread. Publish the
+            // directory and warning together so an interrupted enable can be
+            // retried without losing the warning or moving existing snapshots.
+            if (!Directory.Exists(folder))
+            {
+                if (File.Exists(folder)) throw ApiException.Conflict("race history storage unavailable");
+                bool late = HistoryStartedLate() || RaceManager.GetRaces(r => r.Started ||
+                    r.AttemptNumber > 0 || r.StartedBeforeReset).Any();
+                string pending = Path.Combine(root, ".history-" + Guid.NewGuid().ToString("N"));
+                try
+                {
+                    Directory.CreateDirectory(pending);
+                    if (late)
+                    {
+                        using (var marker = new FileStream(Path.Combine(pending, LateMarker), FileMode.CreateNew, FileAccess.Write))
+                        {
+                            marker.WriteByte(1);
+                            marker.Flush(true);
+                        }
+                    }
+                    Directory.Move(pending, folder);
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    try { File.Delete(Path.Combine(pending, LateMarker)); Directory.Delete(pending); }
+                    catch (Exception cleanup) when (cleanup is IOException || cleanup is UnauthorizedAccessException) { }
+                    throw ApiException.Conflict("race history storage unavailable");
+                }
+            }
+            if (!JournalPathAvailable(folder)) throw ApiException.Conflict("race history storage unavailable");
+            recordingEvent = expected;
+            return new EventHistoryDto { EventId = expected, HistoryEnabled = true, HistoryStartedLate = HistoryStartedLate() };
+        }
+
         // Guarded transfers create the private folder before adding any heats.
-        // A standalone operator can also opt in by creating the folder. Once
+        // A standalone operator can enable it from the API. Once
         // active, a storage failure must not silently turn off capture.
         private bool HistoryEnabled()
         {

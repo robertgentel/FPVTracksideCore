@@ -366,6 +366,30 @@ A call waits up to 15 s for the game loop; if FPVTrackside is frozen (a modal di
 
 ## 8. Discarded runs
 
-A guarded transfer enables history for the event. To opt in manually, create `Discarded` in the event folder. With `discardedRaces: 1`, Operators can read `GET /meeting/discarded` for races and crossings just before reset or removal. Check the current race to confirm completion. A resume keeps `attemptId` and `attemptNumber` but changes `timingSessionId`.
+History is off by default. A guarded transfer enables it for that event. For manually entered heats, enable it before the first start. A client can read `historyEnabled`, `historyStartedLate` and `historyErrors` on `GET /api/v1/`. Reading the root never enables history. Older servers may omit these fields.
+
+Operators and admins can use the open event ID from the root:
+
+```http
+POST /api/v1/meeting/history/enable HTTP/1.1
+Authorization: Bearer <operator-or-admin-key>
+Content-Type: application/json
+
+{"eventId":"d2358131-1fcb-4ac4-b441-b294cc4bf1b3"}
+```
+
+HTTP 200 when enabled after racing started:
+
+```json
+{"eventId":"d2358131-1fcb-4ac4-b441-b294cc4bf1b3","historyEnabled":true,"historyStartedLate":true}
+```
+
+If enabled before racing, `historyStartedLate` is false. If true, warn the organizer that earlier resets and corrections were not recorded. No earlier snapshots are invented. The server creates its own event folder for history. Repeating the request leaves the warning and all snapshots intact, including after a restart. An existing history folder remains enabled. For folders created by older versions there is no stored late-start warning. A false flag cannot prove that historical data is complete.
+
+An invalid body or missing event ID returns 400. A signed-out caller gets 401 and a Seeder gets 403. A different open event or unavailable history storage returns 409. Check the open event ID again before retrying. The setting indicates capture is enabled. Check the read capabilities and `historyErrors` separately for storage problems.
+
+Run `dotnet build ApiSandbox` followed by `node ApiSandbox/test-discarded.mjs` on an isolated test computer. The test uses disposable simulated events.
+
+With `discardedRaces: 1`, Operators can read `GET /meeting/discarded` for races and crossings just before reset or removal. Check the current race to confirm completion. A resume keeps `attemptId` and `attemptNumber` but changes `timingSessionId`.
 
 If a snapshot fails, the screen continues and the API refuses the change. The API root reports `historyErrors`, the number of failed snapshots since opening the event.
