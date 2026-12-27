@@ -28,7 +28,7 @@ namespace ApiSandbox
     {
         public static int Main(string[] args)
         {
-            bool corrections = false;
+            bool corrections = false, pauseCorrection = false;
             int port = 8080;
             string data = Path.Combine(Directory.GetCurrentDirectory(), "sandbox-data");
             bool fresh = false;
@@ -36,6 +36,7 @@ namespace ApiSandbox
             {
                 switch (args[i])
                 {
+                    case "--pause-correction": pauseCorrection = true; break;
                     case "--exercise-corrections": corrections = true; break;
                     case "--port": port = int.Parse(args[++i]); break;
                     case "--data": data = Path.GetFullPath(args[++i]); break;
@@ -48,8 +49,8 @@ namespace ApiSandbox
             }
 
             DirectoryInfo dataDir = new DirectoryInfo(data);
-            if (corrections && dataDir.Exists && dataDir.EnumerateFileSystemInfos().Any())
-                throw new InvalidOperationException("--exercise-corrections requires a new, empty data directory");
+            if ((corrections || pauseCorrection) && dataDir.Exists && dataDir.EnumerateFileSystemInfos().Any())
+                throw new InvalidOperationException("correction tests require a new, empty data directory");
             if (fresh && dataDir.Exists)
                 dataDir.Delete(true);
             dataDir.Create();
@@ -90,6 +91,18 @@ namespace ApiSandbox
             UIEvents.Watch(eventManager);
 
             EventWebServer server = new EventWebServer(eventManager, null, new SandboxRaceControl(eventManager), new ToolColor[0], eventDir.FullName, loop.Invoke);
+            // The child-process test can interrupt an edit after the real writer
+            // has published its before file, without racing a filesystem poll.
+            if (pauseCorrection)
+            {
+                eventManager.RaceManager.CorrectionBoundary += (race, operation, id, phase) =>
+                {
+                    if (phase != "before") return;
+                    File.WriteAllText(Path.Combine(data, "paused"), id.ToString());
+                    if (!SpinWait.SpinUntil(() => File.Exists(Path.Combine(data, "resume")), 10000))
+                        throw new TimeoutException("correction test did not resume");
+                };
+            }
             if (corrections)
             {
                 Directory.CreateDirectory(Path.Combine(eventDir.FullName, eventId.ToString(), "Discarded"));

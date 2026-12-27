@@ -2,6 +2,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using RaceLib;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -104,15 +105,25 @@ namespace Webb.Api
             }
         }
 
+        // Keep the published before file until the edit has actually completed.
+        // The timer can deliver a marshal update on a different thread.
+        private readonly ConcurrentDictionary<Guid, (string State, string Path)> pendingCorrections = new();
+
         private void SaveCorrection(Race race, string operation, Guid correctionId, string phase)
         {
+            var author = operation != "marshal" && editor?.Api == this ? editor : null;
+            CaptureHistory(() => CaptureCorrection(race, operation, correctionId, phase, author),
+                phase == "before" && author != null);
+        }
+
+        private void CaptureCorrection(Race race, string operation, Guid correctionId, string phase, CorrectionEditor author)
+        {
+            pendingCorrections.TryRemove(correctionId, out var before);
             string root = attemptDirectory?.Invoke();
-            if (!HistoryEnabled()) return;
             if (root == null || !Directory.Exists(root) || race.Event?.ID != eventManager.EventId)
                 throw ApiException.Conflict("the edited race belongs to another event");
 
             // This subtree is already excluded from unauthenticated static files.
-            var author = operation == "marshal" ? null : editor;
             var item = new CorrectionSnapshotDto
             {
                 EventId = eventManager.EventId, SnapshotId = Guid.NewGuid(), Saved = DateTime.UtcNow,
@@ -121,7 +132,20 @@ namespace Webb.Api
                 ActorId = author?.ActorId, Actor = author?.Actor, AuthVia = author?.AuthVia, Reason = author?.Reason,
                 Race = ToDto(race), Detections = Detections(race, null)
             };
-            WriteSnapshot(Path.Combine(root, "Discarded", "Corrections"), item);
+            string dir = Path.Combine(root, "Discarded", "Corrections");
+            string state = ApiJson.Serialize(new { item.Race, item.Detections });
+            if (phase == "after" && before.State == state)
+            {
+                if (before.Path != null) File.Delete(before.Path);
+                return;
+            }
+
+            // A failed local write must not turn an unchanged edit into an orphan after.
+            if (phase == "before" && author == null)
+                pendingCorrections[correctionId] = (state, null);
+            WriteSnapshot(dir, item);
+            if (phase == "before")
+                pendingCorrections[correctionId] = (state, Path.Combine(dir, item.SnapshotId + ".json"));
         }
 
         private List<CorrectionSnapshotDto> Corrections()

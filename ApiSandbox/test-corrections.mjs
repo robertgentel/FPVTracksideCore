@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
-import {existsSync,mkdtempSync,readFileSync,writeFileSync,mkdirSync,unlinkSync} from 'node:fs'
+import {existsSync,mkdtempSync,readFileSync,readdirSync,writeFileSync,mkdirSync,unlinkSync,renameSync} from 'node:fs'
 import {createServer} from 'node:net'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
@@ -53,6 +53,57 @@ async function sandbox(test,directory=data,...options) {
   } finally {
     if (child.exitCode===null && child.kill()) await once(child,'exit')
   }
+}
+
+for (const interrupt of [false,true]) {
+  const directory=mkdtempSync(join(tmpdir(),'fpv-interrupt-'))
+  let before,root,detectionId
+  await sandbox(async(api,eventId)=>{
+    const race=(await api('meeting')).races.find(r=>r.state==='finished')
+    const lap=race.laps.find(l=>l.valid && l.number>0)
+    root='races/'+race.id
+    detectionId=lap.detectionId
+    const path=root+'/detections/'+detectionId
+    const folder=join(directory,'events',eventId,'Discarded','Corrections')
+    writeFileSync(folder,'blocked',{flag:'wx'})
+    await api(path,'PATCH',{valid:false},500)
+    assert.equal((await api('')).historyErrors,1)
+    assert.deepEqual(await api(root),race)
+    unlinkSync(folder)
+
+    const edit=api(path,'PATCH',{valid:false}).catch(error=>error)
+    for(let i=0;i<100 && !existsSync(join(directory,'paused'));i++) await wait(50)
+    const id=readFileSync(join(directory,'paused'),'utf8')
+    const file=join(folder,readdirSync(folder).find(name=>name.endsWith('.json')))
+    before=JSON.parse(readFileSync(file,'utf8'))
+    assert.equal(before.correctionId,id)
+    assert.equal(before.phase,'before')
+    assert.deepEqual(before.race,race)
+    if(interrupt) return // terminate child with the edit in flight
+
+    renameSync(folder,folder+'-saved')
+    writeFileSync(folder,'blocked',{flag:'wx'})
+    writeFileSync(join(directory,'resume'),'')
+    const response=await edit
+    if(response instanceof Error) throw response
+    assert.equal((await api(root)).laps.find(l=>l.detectionId===lap.detectionId).valid,false)
+    assert.equal((await api('')).historyErrors,2)
+    unlinkSync(folder)
+    renameSync(folder+'-saved',folder)
+  },directory,'--pause-correction')
+  await sandbox(async api=>{
+    const restored=await api('meeting/corrections')
+    // A UTC timestamp on disk can be served in the venue's local offset.
+    assert.equal(Date.parse(restored[0].saved),Date.parse(before.saved))
+    assert.deepEqual(restored,[{...before,saved:restored[0].saved}])
+    assert.equal((await api('')).historyErrors,0)
+    // The event database rounds timestamps on reload. Verify the edit itself
+    // by crossing ID and compare the archived evidence in full above.
+    const current=await api(root)
+    assert.equal(current.laps.find(l=>l.detectionId===detectionId).valid,interrupt)
+    const crossings=await api(root+'/detections')
+    assert.equal(crossings.find(d=>d.id===detectionId).valid,interrupt)
+  },directory)
 }
 
 let history,raceId,event
@@ -115,6 +166,9 @@ await sandbox(async(api,eventId,request)=>{
   await api(detectionPath,'PATCH',{valid:true,reason:null},200,environmentToken)
   const reason='a'.repeat(240)
   await api(root+'/laps','POST',{pilot:lap.pilotId,anchorDetectionId:lap.detectionId,offsetMs:3000,reason},201,key)
+  const duplicate=await api(root+'/laps','POST',{pilot:lap.pilotId,anchorDetectionId:lap.detectionId,offsetMs:3249},201,key)
+  assert.deepEqual(duplicate.created,[])
+  assert.equal((await api('')).historyErrors,0)
   const all=await api('meeting/corrections')
   assert.equal(all.length,10)
   assert.deepEqual(all.slice(0,4),history)

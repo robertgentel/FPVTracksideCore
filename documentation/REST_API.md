@@ -372,6 +372,8 @@ If a snapshot fails, the screen continues and the API refuses the change. The AP
 
 ## 9. Lap corrections
 
-With `correctionHistory: 1`, Operators can read `GET /meeting/corrections`. Match the race and crossing snapshots by `correctionId` and `phase` (`before` or `after`). Reconcile incomplete pairs against the saved race.
+With `correctionHistory: 1`, Operators can read `GET /meeting/corrections`. Match the race and crossing snapshots by `correctionId` and `phase` (`before` or `after`). Unchanged edits leave no records. Reconcile incomplete pairs against the saved race.
+
+Screen and timer edits continue on storage failure. The API refuses an edit if `before` fails. A failed `after` increments `historyErrors` without changing the edit response.
 
 With `correctionAttribution: 1`, `source` is `local`, `marshal` or `rest`. Only authenticated web accounts supply `actorId` and `actor`. The laps, lap-corrections and detection edit endpoints accept an optional single-line `reason` of up to 240 characters.

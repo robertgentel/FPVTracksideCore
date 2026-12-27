@@ -1601,8 +1601,8 @@ namespace RaceLib
                 AddLapsToRace(race, pilot, new[] { time });
                 return;
             }
-            using var correction = BeginCorrection(race, "manual-lap");
             Channel c = race.GetChannel(pilot);
+            using var correction = BeginCorrection(race, "manual-lap");
             EventManager.RaceManager.AddLap(new Detection(TimingSystemType.Manual, 0, pilot, c, time, lapNumber, true, 0));
             EventManager.RaceManager.RecalcuateLaps(pilot, race);
         }
@@ -2358,10 +2358,7 @@ namespace RaceLib
                 toAdd.Add(anchor.Time.AddMilliseconds(a.Value));
             }
 
-            // An idempotent retry must not create another history pair.
-            bool changed = toInvalidate.Any(d => d.Valid) || toAdd.Any(time =>
-                !AlreadyRecorded(race, pilot, time));
-            using var correction = changed ? BeginCorrection(race, "lap-correction") : null;
+            using var correction = BeginCorrection(race, "lap-correction");
             foreach (Detection d in toInvalidate)
             {
                 SetDetectionValidity(race, d, false, Detection.ValidityTypes.Marshall);
@@ -2380,12 +2377,6 @@ namespace RaceLib
             return true;
         }
 
-        private static bool AlreadyRecorded(Race race, Pilot pilot, DateTime time)
-        {
-            return race.GetValidDetections(pilot).Any(x => x.IsLapEnd &&
-                Math.Abs((x.Time - time).TotalMilliseconds) < 250);
-        }
-
         // Adds manual lap-line crossings to ANY race of the open event — unlike
         // AddLap/AddManualLap, which only act on the current race — then rebuilds
         // the pilot's laps, results and lap records. Idempotent: a valid lap end
@@ -2393,16 +2384,15 @@ namespace RaceLib
         // detections actually created.
         public List<Detection> AddLapsToRace(Race race, Pilot pilot, IEnumerable<DateTime> times)
         {
-            var requested = times.ToArray();
-            using var correction = requested.Any(time => !AlreadyRecorded(race, pilot, time))
-                ? BeginCorrection(race, "add-laps") : null;
+            using var correction = BeginCorrection(race, "add-laps");
             List<Detection> created = new List<Detection>();
             Channel channel = race.GetChannel(pilot);
             using (IDatabase db = DatabaseFactory.Open(EventManager.EventId))
             {
-                foreach (DateTime time in requested)
+                foreach (DateTime time in times)
                 {
-                    if (AlreadyRecorded(race, pilot, time))
+                    bool already = race.GetValidDetections(pilot).Any(x => x.IsLapEnd && Math.Abs((x.Time - time).TotalMilliseconds) < 250);
+                    if (already)
                         continue;
 
                     Detection d = new Detection(TimingSystemType.Manual, 0, pilot, channel, time, 0, true, 0);
@@ -2678,17 +2668,12 @@ namespace RaceLib
                     Logger.RaceLog.Log(this, "Mismatch on Pilot ID but override with name, sent ID: " + marshalData.PilotID + " matched name ID: " + pilotChannel.Pilot.ID);
                 }
 
+                using var correction = BeginCorrection(race, "marshal");
                 // Both sides send every lap, deleted ones included, so the two lists pair up by
                 // index once both are in time order. Our own corrections echo back unchanged.
                 Lap[] laps = race.GetLaps(l => l.Pilot == pilotChannel.Pilot).OrderBy(l => l.End).ToArray();
                 MarshalLap[] marshalLaps = marshalData.Laps.OrderBy(ml => ml.RaceTime).ToArray();
 
-                bool changed = laps.Where((lap, i) =>
-                    i >= marshalLaps.Length ? lap.Detection.Valid :
-                    lap.Detection.Valid != marshalLaps[i].Valid || (marshalLaps[i].Valid &&
-                        (lap.EndRaceTime - marshalLaps[i].RaceTime).Duration() >= TimeSpan.FromMilliseconds(1)))
-                    .Any() || marshalLaps.Skip(laps.Length).Any(l => l.Valid);
-                using var correction = changed ? BeginCorrection(race, "marshal") : null;
                 DateTime start = race.Start;
 
                 int lapNumber = 0;
