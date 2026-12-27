@@ -1,0 +1,57 @@
+name: Event history sandbox
+on:
+  push:
+    branches: ['feature/discarded-runs']
+    paths: ['.github/workflows/history-sandbox.yml']
+permissions:
+  contents: read
+jobs:
+  sandbox:
+    if: github.repository == 'robertgentel/FPVTracksideCore'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: afc261c6e9f84fb9235271337b70f27c5155dd70
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: '9.0.x'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Run the standalone history tests
+        run: |
+          dotnet build ApiSandbox -p:SkipSeederUI=true
+          node ApiSandbox/test-discarded.mjs
+      - name: Assemble and verify the proposed combined source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git worktree add --detach ../combined 4b26dfef8e5cf220e1b7a5a426d7ff38bee9ca78
+          cd ../combined
+          while read -r blob path; do
+            gh api "repos/robertgentel/FPVTracksideCore/git/blobs/$blob" --jq .content | base64 --decode > "$path"
+            test "$(git hash-object "$path")" = "$blob"
+            git add -- "$path"
+          done <<'BLOBS'
+          412766ac5c2ec484abad80b5909f8f4d88edf460 ApiSandbox/Program.cs
+          0b6920d7ebcf145db14897092b37db0af72a3cfc ApiSandbox/test-corrections.mjs
+          21deebed4cb6f41e4dfe48b3aed329fb0f1a43da ApiSandbox/test-discarded.mjs
+          d95f74bd48ce0c26fe9a8953cd533166ed0e4be9 DB/JSON/Race.cs
+          390c572fbfde38e0a4d48fc3b999472f730ece7e RaceLib/Race.cs
+          04c08937dc7ac701b1f40c2233d589a980303ec0 Webb/Api/ApiModels.cs
+          e1bdaa6efce16d996af77c9267feb41166e9586b Webb/Api/DiscardedApi.cs
+          d792b9e744189541b2b40abc5df0460623354be2 Webb/Api/RestApi.cs
+          d3dbd52fae82e60814debfe93db3b730781ac9f9 documentation/REST_API.md
+          BLOBS
+          test "$(git write-tree)" = "5d3e03a8f7400becafd3e1da07841adf9b7a1453"
+      - name: Run reset and correction tests together
+        working-directory: ../combined
+        run: |
+          dotnet build ApiSandbox -p:SkipSeederUI=true
+          node ApiSandbox/test-discarded.mjs
+          node ApiSandbox/test-corrections.mjs
