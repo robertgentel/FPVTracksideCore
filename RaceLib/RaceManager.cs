@@ -1566,6 +1566,13 @@ namespace RaceLib
 
         public void AddManualLapWithRace(Race race, Pilot pilot, DateTime time, int lapNumber)
         {
+            // A saved-run marshal message may arrive after a different heat
+            // has been selected. AddLap always writes to CurrentRace.
+            if (race != CurrentRace)
+            {
+                AddLapsToRace(race, pilot, new[] { time });
+                return;
+            }
             Channel c = race.GetChannel(pilot);
             EventManager.RaceManager.AddLap(new Detection(TimingSystemType.Manual, 0, pilot, c, time, lapNumber, true, 0));
             EventManager.RaceManager.RecalcuateLaps(pilot, race);
