@@ -27,7 +27,6 @@ namespace Webb.Api
         public const int Version = 1;
 
         private readonly Func<string> attemptDirectory;
-        private readonly Dictionary<string, int> eventCapabilities = new Dictionary<string, int>();
         private readonly EventManager eventManager;
         private readonly IRaceControl raceControl;
         private readonly Action<Action> invokeOnUIThread;
@@ -53,12 +52,14 @@ namespace Webb.Api
             this.soundManager = soundManager;
             this.invokeOnUIThread = invokeOnUIThread;
             stages = new StageService(eventManager, eventDirectory ?? (() => null), invokeOnUIThread);
+            RaceManager.RecordAttempts = HistoryEnabled;
             RaceManager.BeforeDiscard += SaveDiscarded;
             Register();
         }
 
         public void Dispose()
         {
+            if (RaceManager.RecordAttempts == HistoryEnabled) RaceManager.RecordAttempts = null;
             RaceManager.BeforeDiscard -= SaveDiscarded;
             stages?.Dispose();
         }
@@ -319,7 +320,7 @@ namespace Webb.Api
 
             RegisterStages();
             RegisterSync();
-            eventCapabilities["discardedRaces"] = 1;
+            DescribeEvent += DescribeDiscarded;
             Get("meeting/discarded", "Meeting sync", "Saved snapshots before reset or removal", typeof(DiscardedRaceDto), r => Discarded(), array: true).Role = ApiRole.Operator;
             RegisterApp();
             RegisterAccess();
@@ -561,7 +562,7 @@ namespace Webb.Api
         {
             return new ApiInfoDto
             {
-                Capabilities = attemptDirectory?.Invoke() == null ? new Dictionary<string, int>() : eventCapabilities,
+                Capabilities = Capabilities(r.Caller.Role),
                 Product = "FPVTrackside",
                 Version = (Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly()).GetName().Version?.ToString(),
                 ApiVersion = Version,

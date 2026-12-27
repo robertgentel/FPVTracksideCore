@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
-import {existsSync,mkdtempSync,rmSync,writeFileSync,unlinkSync} from 'node:fs'
+import {existsSync,mkdtempSync,rmSync,mkdirSync,rmdirSync,writeFileSync,unlinkSync} from 'node:fs'
 import {createServer} from 'node:net'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
@@ -42,9 +42,27 @@ async function sandbox(test,directory=data,...options) {
   }
 }
 
+// A normal event has no history dependency, even with a web server running.
+const plain = mkdtempSync(join(tmpdir(), 'fpv-plain-'))
+try {
+  await sandbox(async (api, eventId) => {
+    const [one, two] = (await api('meeting')).races.filter(r => r.state === 'finished')
+    await api('races/' + one.id + '/reset', 'POST', {})
+    await api('races/' + two.id, 'DELETE')
+    assert.ok(!existsSync(join(plain, 'events', eventId, 'Discarded')))
+    assert.deepEqual(await api('meeting/discarded'), [])
+  }, plain)
+} finally {
+  rmSync(plain, {recursive:true, force:true})
+}
+
 let snapshots, raceId, attempt
 try {
   await sandbox(async (api, eventId, request) => {
+    const blocked = join(data, 'events', eventId, 'Discarded')
+    assert.equal((await api('')).capabilities.discardedRaces, undefined)
+    assert.ok(!existsSync(blocked))
+    mkdirSync(blocked) // explicit event-local opt-in, as with a guarded transfer
     assert.equal((await api('')).capabilities.discardedRaces, 1)
     assert.deepEqual(await api('meeting/discarded'), [])
     const [reset, removed] = (await api('meeting')).races.filter(r => r.state === 'finished')
@@ -53,8 +71,9 @@ try {
     const crossings = await api(root + '/detections')
     assert.ok(crossings.length > 0)
     // Fail the snapshot write before any destructive change.
-    const blocked = join(data, 'events', eventId, 'Discarded')
+    rmdirSync(blocked)
     writeFileSync(blocked, 'blocked', {flag:'wx'})
+    assert.equal((await api('')).capabilities.discardedRaces, undefined)
     await api(root + '/reset', 'POST', {}, 500)
     await api('races/' + removed.id, 'DELETE', undefined, 500)
     assert.deepEqual(await api(root), reset)

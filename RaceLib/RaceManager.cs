@@ -36,6 +36,7 @@ namespace RaceLib
         public event Race.OnRaceEvent OnRaceResumed;
         public event Race.OnRaceEvent OnRacePilotsSet;
 
+        public Func<bool> RecordAttempts { get; set; }
         public event Action<Race, string> BeforeDiscard;
         public event Race.OnRaceEvent OnRaceReset;
         // Staggered start (TimeTrial + ApplicationProfileSettings.TimeTrialStaggeredStart):
@@ -919,6 +920,7 @@ namespace RaceLib
 
         private void CommitAttempt(Race race)
         {
+            if (candidateAttempt == Guid.Empty) return;
             race.AttemptId = candidateAttempt;
             race.TimingSessionId = candidateSession;
             race.AttemptNumber++;
@@ -938,8 +940,12 @@ namespace RaceLib
                 bracketString = null;
             }
 
-            candidateAttempt = resume && CurrentRace.AttemptId != Guid.Empty ? CurrentRace.AttemptId : Guid.NewGuid();
-            candidateSession = Guid.NewGuid();
+            candidateAttempt = candidateSession = Guid.Empty;
+            if (RecordAttempts?.Invoke() == true)
+            {
+                candidateAttempt = resume && CurrentRace.AttemptId != Guid.Empty ? CurrentRace.AttemptId : Guid.NewGuid();
+                candidateSession = Guid.NewGuid();
+            }
             var metadata = new StartMetaData(raceId, CurrentRace.RaceNumber, CurrentRace.RoundNumber, CurrentRace.RaceName, bracketString)
                 { AttemptId = candidateAttempt, SessionId = candidateSession };
             if (!TimingSystemManager.StartDetection(ref start, metadata))
@@ -1133,7 +1139,7 @@ namespace RaceLib
         {
             Logger.RaceLog.LogCall(this, remove);
 
-            if (remove.Started) BeforeDiscard?.Invoke(remove, "removed");
+            if (remove.Started && RecordAttempts?.Invoke() == true) BeforeDiscard?.Invoke(remove, "removed");
             if (CurrentRace == remove)
             {
                 SetRace(null);
@@ -1333,8 +1339,11 @@ namespace RaceLib
 
             if (race != null)
             {
-                if (race.Started) race.AttemptNumber = Math.Max(1, race.AttemptNumber);
-                if (race.Started) BeforeDiscard?.Invoke(race, "reset");
+                if (race.Started && RecordAttempts?.Invoke() == true)
+                {
+                    BeforeDiscard?.Invoke(race, "reset");
+                    race.AttemptNumber = Math.Max(1, race.AttemptNumber);
+                }
                 using (IDatabase db = DatabaseFactory.Open(EventManager.EventId))
                 {
                     race.ResetRace(db);
@@ -2048,11 +2057,14 @@ namespace RaceLib
             }
 
 
-            toResume.AttemptId = candidateAttempt;
-            toResume.AttemptNumber = Math.Max(1, toResume.AttemptNumber);
-            toResume.TimingSessionId = candidateSession;
-            using (IDatabase db = DatabaseFactory.Open(EventManager.EventId))
-                db.Update(toResume);
+            if (candidateAttempt != Guid.Empty)
+            {
+                toResume.AttemptId = candidateAttempt;
+                toResume.AttemptNumber = Math.Max(1, toResume.AttemptNumber);
+                toResume.TimingSessionId = candidateSession;
+                using (IDatabase db = DatabaseFactory.Open(EventManager.EventId))
+                    db.Update(toResume);
+            }
             OnRaceResumed?.Invoke(toResume);
 
             return true;

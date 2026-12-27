@@ -1,4 +1,5 @@
 ﻿using RaceLib;
+using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -10,9 +11,9 @@ namespace DB.JSON
 {
     public class Race : DatabaseObjectT<RaceLib.Race>
     {
-        [Browsable(false)] public Guid AttemptId { get; set; }
-        [Browsable(false)] public Guid TimingSessionId { get; set; }
-        [Browsable(false)] public int AttemptNumber { get; set; }
+        [Browsable(false), JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public Guid AttemptId { get; set; }
+        [Browsable(false), JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public Guid TimingSessionId { get; set; }
+        [Browsable(false), JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public int AttemptNumber { get; set; }
         public List<Lap> Laps { get; set; }
 
         public List<Detection> Detections { get; set; }
