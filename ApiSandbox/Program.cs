@@ -20,12 +20,15 @@ namespace ApiSandbox
     //
     //   dotnet run --project ApiSandbox -- [--port 8080] [--data DIR] [--fresh]
     //
+    // --exercise-corrections simulates local and marshal edits in an empty data directory.
+    //
     // A thread stands in for the game loop: it calls EventManager.Update and
     // runs every API call, exactly as the app's UI thread does.
     public static class Program
     {
         public static int Main(string[] args)
         {
+            bool corrections = false;
             int port = 8080;
             string data = Path.Combine(Directory.GetCurrentDirectory(), "sandbox-data");
             bool fresh = false;
@@ -33,6 +36,7 @@ namespace ApiSandbox
             {
                 switch (args[i])
                 {
+                    case "--exercise-corrections": corrections = true; break;
                     case "--port": port = int.Parse(args[++i]); break;
                     case "--data": data = Path.GetFullPath(args[++i]); break;
                     case "--fresh": fresh = true; break;
@@ -44,6 +48,8 @@ namespace ApiSandbox
             }
 
             DirectoryInfo dataDir = new DirectoryInfo(data);
+            if (corrections && dataDir.Exists && dataDir.EnumerateFileSystemInfos().Any())
+                throw new InvalidOperationException("--exercise-corrections requires a new, empty data directory");
             if (fresh && dataDir.Exists)
                 dataDir.Delete(true);
             dataDir.Create();
@@ -84,6 +90,8 @@ namespace ApiSandbox
             UIEvents.Watch(eventManager);
 
             EventWebServer server = new EventWebServer(eventManager, null, new SandboxRaceControl(eventManager), new ToolColor[0], eventDir.FullName, loop.Invoke);
+            if (corrections)
+                loop.Run(() => ExerciseCorrections(eventManager));
             server.Url = "http://localhost:" + port + "/";
             server.Start();
 
@@ -100,6 +108,29 @@ namespace ApiSandbox
             server.Stop();
             loop.Dispose();
             return 0;
+        }
+
+        // Rehearse a director edit and a late marshal message to a finished,
+        // non-selected heat. The dummy timing system cannot emit marshal messages.
+        private static bool ExerciseCorrections(EventManager events)
+        {
+            var manager = events.RaceManager;
+            var race = manager.GetRaces(r => r.Ended && r.Valid && r != manager.CurrentRace).First();
+            var pilot = race.Pilots.First();
+            events.ResultManager.SetResult(race, pilot, 2, 91, true);
+
+            var laps = race.GetLaps(l => l.Pilot == pilot).OrderBy(l => l.End).Select(l =>
+                new MarshalLap { RaceTime = l.EndRaceTime, Valid = l.Detection.Valid }).ToList();
+            laps.Add(new MarshalLap { RaceTime = laps.Last().RaceTime + TimeSpan.FromSeconds(3), Valid = true });
+            var message = new MarshalData { RaceID = race.ID, PilotID = pilot.ID, PilotName = pilot.Name, Laps = laps.ToArray() };
+            var receive = typeof(RaceManager).GetMethod("OnRaceMarshal",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            int currentCount = manager.CurrentRace.Laps.Count;
+            int originalCount = race.Laps.Count;
+            receive.Invoke(manager, new object[] { null, message });
+            if (manager.CurrentRace.Laps.Count != currentCount || race.Laps.Count != originalCount + 1)
+                throw new InvalidOperationException("Marshal correction applied to the wrong heat or lost");
+            return true;
         }
     }
 

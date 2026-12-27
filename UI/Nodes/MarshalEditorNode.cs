@@ -248,6 +248,7 @@ namespace UI.Nodes
 
         protected override void OkButton_OnClick(MouseInputEvent mie)
         {
+            using var correction = RaceManager.BeginCorrection(Race, "waveform-editor");
             // Before the base creates the recalculated laps and renumbers, so that its
             // ReCalculateLaps does not count the replaced ones among the valid detections.
             foreach (Lap replaced in replacedLaps)

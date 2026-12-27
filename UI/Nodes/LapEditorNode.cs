@@ -387,6 +387,7 @@ namespace UI.Nodes
 
         protected virtual void OkButton_OnClick(Composition.Input.MouseInputEvent mie)
         {
+            using var correction = RaceManager.BeginCorrection(Race, "lap-editor");
             LapEditorContainer focused = lapContainers.FirstOrDefault(lc => lc.TextEditorFocused);
             if (focused != null)
             {
@@ -395,7 +396,7 @@ namespace UI.Nodes
 
             foreach (var lc in lapContainers.Where(lc => lc.Lap == null))
             {
-                lc.CreateLap(RaceManager, Pilot);
+                lc.CreateLap(RaceManager, Race, Pilot);
             }
 
             // Do any splits we gotta do.
@@ -646,11 +647,11 @@ namespace UI.Nodes
             OnValidityChanged?.Invoke();
         }
 
-        public void CreateLap(RaceManager raceManager, Pilot pilot)
+        public void CreateLap(RaceManager raceManager, Race race, Pilot pilot)
         {
             if (Lap == null && Valid)
             {
-                raceManager.AddManualLap(pilot, End);
+                raceManager.AddManualLapWithRace(race, pilot, End, raceManager.GetCurrentLapNumberWithRace(pilot, race) + 1);
             }
         }
 

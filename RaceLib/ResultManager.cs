@@ -604,6 +604,7 @@ namespace RaceLib
 
         public Result SetResult(Race race, Pilot pilot, int position, int points, bool dnf)
         {
+            using var correction = EventManager.RaceManager.BeginCorrection(race, "manual-result");
             if (!race.Ended)
             {
                 race.End = DateTime.Now;

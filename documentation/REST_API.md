@@ -371,3 +371,15 @@ When `discardedRaces: 1` is advertised, an Operator can read `GET /meeting/disca
 Capture requires the event server component to be loaded. It cannot restore historical resets made before installation. This is not a continuous recording of every correction.
 
 Build ApiSandbox in Debug and run `node ApiSandbox/test-discarded.mjs` on an isolated computer to check reset, removal and restart with a temporary demo event.
+
+## Observed corrections
+
+With `correctionHistory: 1`, Operators can read `GET /meeting/corrections`. Each immutable entry contains `eventId`, `snapshotId`, `correctionId`, `phase`, `operation`, `saved`, `race` and `detections`. Pair the `before` and `after` phases by correction ID. They have distinct snapshot IDs. A missing after phase may indicate an interrupted edit. Reconcile it against the saved race. Capture covers manual lap edits and result changes on finished races while the API is subscribed. Retain the original timer evidence.
+
+When the API also advertises `correctionAttribution: 1`, both phases include five extra fields. Existing snapshots read back with all five fields null. Never infer an editor from the pilot, the current user or the detection validity classification.
+
+* `source` is `local` for a direct timer edit, `marshal` for an incoming marshal update and `rest` for an API edit. Only API edits have an `authVia` value.
+* `actorId` and `actor` identify the authenticated web account by GUID and name at edit time for `session` and `key` access. The name can be withheld if unsafe. A key identifies its owning account. Shared accounts cannot distinguish individual operators. Both fields are null for `this-computer`, `environment-token`, local edits and marshal updates. Request body fields cannot override the identity.
+* `reason` is an optional operator explanation. Under `/races/{raceId}`, `POST /laps`, `POST /lap-corrections` and `PATCH /detections/{detectionId}` accept a JSON `reason` such as `"Gate camera confirms a missed crossing"`. Omit it or send null if unavailable. Send one nonblank line of up to 240 UTF-16 code units including outer whitespace, which is trimmed for storage. Invalid reasons return HTTP 400 before editing. Keep secrets out of free text. Known token formats and the configured environment token are rejected. Display the explanation as untrusted plain text.
+
+Run `node ApiSandbox/test-corrections.mjs` after building ApiSandbox in Debug on an isolated test host. The test uses disposable demo events, authenticated REST requests and simulated local and marshal edits. It verifies evidence across reset and process restart.

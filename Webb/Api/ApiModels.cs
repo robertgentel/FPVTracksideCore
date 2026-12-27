@@ -320,6 +320,7 @@ namespace Webb.Api
     [Doc("A lap-line crossing to add. Give exactly one of: time; raceTimeMs; or anchorDetectionId with offsetMs.")]
     public class LapCreateRequest
     {
+        [Doc("Optional single-line explanation for the correction history (1–240 UTF-16 code units).")] public string Reason { get; set; }
         [Doc("Pilot ID or name.", Required = true)] public string Pilot { get; set; }
         [Doc("When the pilot crossed the lap line (ISO 8601).")] public DateTime? Time { get; set; }
         [Doc("Milliseconds after the race start.")] public long? RaceTimeMs { get; set; }
@@ -330,8 +331,9 @@ namespace Webb.Api
     [Doc("Whether a crossing counts.")]
     public class DetectionPatchRequest
     {
+        [Doc("Optional single-line explanation for the correction history (1–240 UTF-16 code units).")] public string Reason { get; set; }
         [Doc("Count it (true) or not (false).", Required = true)] public bool? Valid { get; set; }
-        [Doc("Recorded as who changed it. Defaults to ManualOverride.", Values = new[] { "ManualOverride", "Marshall" })] public string ValidityType { get; set; }
+        [Doc("Validity classification only. Defaults to ManualOverride.", Values = new[] { "ManualOverride", "Marshall" })] public string ValidityType { get; set; }
     }
 
     [Doc("A missed lap line to add, measured from another crossing of the same pilot.")]
@@ -344,6 +346,7 @@ namespace Webb.Api
     [Doc("A lap-timing fix for one pilot in one race: false lap lines to invalidate and missed ones to add. Validated in full before anything changes; repeating it is harmless.")]
     public class LapCorrectionRequest
     {
+        [Doc("Optional single-line explanation for the correction history (1–240 UTF-16 code units).")] public string Reason { get; set; }
         [Doc("Pilot ID.", Required = true)] public Guid PilotId { get; set; }
         [Doc("Lap-line detection IDs to mark invalid (recorded as Marshall).")] public List<Guid> Invalidate { get; set; }
         [Doc("Missed lap lines to add.")] public List<LapCorrectionAdd> Add { get; set; }

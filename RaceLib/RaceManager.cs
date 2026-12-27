@@ -14,7 +14,7 @@ using Tools;
 
 namespace RaceLib
 {
-    public class RaceManager : IDisposable
+    public partial class RaceManager : IDisposable
     {
         public TimingSystemManager TimingSystemManager { get; private set; }
 
@@ -1585,6 +1585,14 @@ namespace RaceLib
 
         public void AddManualLapWithRace(Race race, Pilot pilot, DateTime time, int lapNumber)
         {
+            // A saved-run marshal message may arrive after a different heat
+            // has been selected. AddLap always writes to CurrentRace.
+            if (race != CurrentRace)
+            {
+                AddLapsToRace(race, pilot, new[] { time });
+                return;
+            }
+            using var correction = BeginCorrection(race, "manual-lap");
             Channel c = race.GetChannel(pilot);
             EventManager.RaceManager.AddLap(new Detection(TimingSystemType.Manual, 0, pilot, c, time, lapNumber, true, 0));
             EventManager.RaceManager.RecalcuateLaps(pilot, race);
@@ -1623,9 +1631,7 @@ namespace RaceLib
 
             int newLapNumber = GetCurrentLapNumber(pilot) + 1;
 
-            Channel c = currentRace.GetChannel(pilot);
-            EventManager.RaceManager.AddLap(new Detection(TimingSystemType.Manual, 0, pilot, c, time, newLapNumber, true, 0));
-            EventManager.RaceManager.RecalcuateLaps(pilot, currentRace);
+            AddManualLapWithRace(currentRace, pilot, time, newLapNumber);
         }
 
         public void AddManualLap(Pilot pilot, TimeSpan time)
@@ -1653,9 +1659,7 @@ namespace RaceLib
                 dateTime = DateTime.MaxValue;
             }
 
-            Channel c = currentRace.GetChannel(pilot);
-            EventManager.RaceManager.AddLap(new Detection(TimingSystemType.Manual, 0, pilot, c, dateTime, newLapNumber, true, 0));
-            EventManager.RaceManager.RecalcuateLaps(pilot, currentRace);
+            AddManualLapWithRace(currentRace, pilot, dateTime, newLapNumber);
         }
 
         public IEnumerable<Race> FindRaces(IEnumerable<Tuple<Pilot, Channel>> pcs)
@@ -2157,6 +2161,7 @@ namespace RaceLib
 
         public IEnumerable<Lap> SplitLap(Lap original, int splits)
         {
+            using var correction = BeginCorrection(original.Race, "split-lap");
             Logger.RaceLog.LogCall(this, original);
 
             //New lap is before old lap.
@@ -2238,6 +2243,7 @@ namespace RaceLib
         // which the RSSI trace still holds. Disqualified first so records and UI drop it as usual.
         public void RemoveLap(Lap lap)
         {
+            using var correction = BeginCorrection(lap.Race, "remove-lap");
             DisqualifyLap(lap, Detection.ValidityTypes.Marshall);
 
             using (IDatabase db = DatabaseFactory.Open(EventManager.EventId))
@@ -2262,6 +2268,7 @@ namespace RaceLib
             if (detection.ValidityType == Detection.ValidityTypes.ManualOverride && validityType == Detection.ValidityTypes.Auto)
                 return;
 
+            using var correction = BeginCorrection(race, "detection-validity");
             detection.ValidityType = validityType;
             detection.Valid = valid;
             using (IDatabase db = DatabaseFactory.Open(EventManager.EventId))
@@ -2339,6 +2346,7 @@ namespace RaceLib
                 toAdd.Add(anchor.Time.AddMilliseconds(a.Value));
             }
 
+            using var correction = BeginCorrection(race, "lap-correction");
             foreach (Detection d in toInvalidate)
             {
                 SetDetectionValidity(race, d, false, Detection.ValidityTypes.Marshall);
@@ -2364,6 +2372,7 @@ namespace RaceLib
         // detections actually created.
         public List<Detection> AddLapsToRace(Race race, Pilot pilot, IEnumerable<DateTime> times)
         {
+            using var correction = BeginCorrection(race, "add-laps");
             List<Detection> created = new List<Detection>();
             Channel channel = race.GetChannel(pilot);
             using (IDatabase db = DatabaseFactory.Open(EventManager.EventId))
@@ -2527,6 +2536,7 @@ namespace RaceLib
 
         public bool SetPilot(Race race, Channel channel, Pilot toAdd, bool revalidateLaps = true)
         {
+            using var correction = BeginCorrection(race, "assign-pilot");
             using (IDatabase db = DatabaseFactory.Open(EventManager.EventId))
             {
                 if (race.SetPilot(db, channel, toAdd, true) != null)
@@ -2565,6 +2575,7 @@ namespace RaceLib
             if (channel == null || race.Pilots.Contains(newPilot))
                 return false;
 
+            using var correction = BeginCorrection(race, "replace-pilot");
             // Remove without invalidating the laps, so any lap validity changes (marshalling etc) are kept
             using (IDatabase db = DatabaseFactory.Open(EventManager.EventId))
             {
@@ -2586,6 +2597,7 @@ namespace RaceLib
 
         public PilotChannel RemovePilot(Race race, Pilot pilot, bool force = false)
         {
+            using var correction = BeginCorrection(race, "remove-pilot");
             using (IDatabase db = DatabaseFactory.Open(EventManager.EventId))
             {
                 PilotChannel result = race.RemovePilot(db, pilot, force);
@@ -2644,6 +2656,7 @@ namespace RaceLib
                     Logger.RaceLog.Log(this, "Mismatch on Pilot ID but override with name, sent ID: " + marshalData.PilotID + " matched name ID: " + pilotChannel.Pilot.ID);
                 }
 
+                using var correction = BeginCorrection(race, "marshal");
                 // Both sides send every lap, deleted ones included, so the two lists pair up by
                 // index once both are in time order. Our own corrections echo back unchanged.
                 Lap[] laps = race.GetLaps(l => l.Pilot == pilotChannel.Pilot).OrderBy(l => l.End).ToArray();
@@ -2701,6 +2714,7 @@ namespace RaceLib
 
         public void SetRacePilots(Race race, IEnumerable<Tuple<Pilot, Channel>> toSet, bool optimiseChannels)
         {
+            using var correction = BeginCorrection(race, "replace-grid");
             using (IDatabase db = DatabaseFactory.Open(EventManager.EventId))
             {
                 race.ClearPilots(db);

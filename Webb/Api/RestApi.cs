@@ -54,12 +54,14 @@ namespace Webb.Api
             this.invokeOnUIThread = invokeOnUIThread;
             stages = new StageService(eventManager, eventDirectory ?? (() => null), invokeOnUIThread);
             RaceManager.BeforeDiscard += SaveDiscarded;
+            RaceManager.CorrectionBoundary += SaveCorrection;
             Register();
         }
 
         public void Dispose()
         {
             RaceManager.BeforeDiscard -= SaveDiscarded;
+            RaceManager.CorrectionBoundary -= SaveCorrection;
             stages?.Dispose();
         }
 
@@ -127,7 +129,7 @@ namespace Webb.Api
                 req.Status = route.SuccessStatus;
                 req.Caller = route.Role > ApiRole.None ? ApiAuth.Require(context, route.Role) : ApiAuth.Identify(context);
 
-                result = route.OffUIThread ? route.Handler(req) : OnUIThread(() => route.Handler(req));
+                result = route.OffUIThread ? route.Handler(req) : OnUIThread(() => RunEventHandler(route, req));
 
                 // A handler that has to wait on something slow (OBS) returns a
                 // task; it is waited on here, off the UI thread.
@@ -321,6 +323,9 @@ namespace Webb.Api
             RegisterSync();
             eventCapabilities["discardedRaces"] = 1;
             Get("meeting/discarded", "Meeting sync", "Saved snapshots before reset or removal", typeof(DiscardedRaceDto), r => Discarded(), array: true).Role = ApiRole.Operator;
+            eventCapabilities["correctionHistory"] = 1;
+            eventCapabilities["correctionAttribution"] = 1;
+            Get("meeting/corrections", "Meeting sync", "Saved observations before and after edits to finished races", typeof(CorrectionSnapshotDto), r => Corrections(), array: true).Role = ApiRole.Operator;
             RegisterApp();
             RegisterAccess();
 
@@ -969,7 +974,7 @@ namespace Webb.Api
         private object AddLap(ApiRequest r)
         {
             Race race = RaceRef(r);
-            LapCreateRequest body = r.BodyAs<LapCreateRequest>();
+            LapCreateRequest body = CorrectionBody<LapCreateRequest>(r);
             Pilot pilot = RacePilot(race, body.Pilot);
 
             int modes = (body.Time.HasValue ? 1 : 0) + (body.RaceTimeMs.HasValue ? 1 : 0) + (body.AnchorDetectionId.HasValue ? 1 : 0);
@@ -1015,7 +1020,7 @@ namespace Webb.Api
             if (detection == null)
                 throw ApiException.NotFound("detection");
 
-            DetectionPatchRequest body = r.BodyAs<DetectionPatchRequest>();
+            DetectionPatchRequest body = CorrectionBody<DetectionPatchRequest>(r);
             if (!body.Valid.HasValue)
                 throw ApiException.BadRequest("valid is required");
 
@@ -1039,7 +1044,7 @@ namespace Webb.Api
         private object LapCorrection(ApiRequest r)
         {
             Race race = RaceRef(r);
-            LapCorrectionRequest body = r.BodyAs<LapCorrectionRequest>();
+            LapCorrectionRequest body = CorrectionBody<LapCorrectionRequest>(r);
             if (body.PilotId == Guid.Empty)
                 throw ApiException.BadRequest("pilotId is required");
 
