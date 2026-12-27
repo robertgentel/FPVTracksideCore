@@ -27,6 +27,9 @@ namespace RaceLib
     {
         public delegate void OnRaceEvent(Race race);
 
+        [Browsable(false)] public Guid AttemptId { get; set; }
+        [Browsable(false)] public Guid TimingSessionId { get; set; }
+        [Browsable(false)] public int AttemptNumber { get; set; }
         public List<Lap> Laps { get; set; }
 
         public List<Detection> Detections { get; set; }
@@ -733,6 +736,8 @@ namespace RaceLib
                 GamePoints.Clear();
             }
 
+            AttemptId = Guid.Empty;
+            TimingSessionId = Guid.Empty;
             Start = default(DateTime);
             End = default(DateTime);
 

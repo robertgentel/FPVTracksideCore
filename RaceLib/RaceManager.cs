@@ -36,6 +36,7 @@ namespace RaceLib
         public event Race.OnRaceEvent OnRaceResumed;
         public event Race.OnRaceEvent OnRacePilotsSet;
 
+        public event Action<Race, string> BeforeDiscard;
         public event Race.OnRaceEvent OnRaceReset;
         // Staggered start (TimeTrial + ApplicationProfileSettings.TimeTrialStaggeredStart):
         // fires once per pilot at the instant they get the go signal inside StartStaggered.
@@ -679,6 +680,7 @@ namespace RaceLib
 
             currentRace.PrimaryTimingSystemLocation = EventManager.Event.PrimaryTimingSystemLocation;
             currentRace.TargetLaps = EventManager.Event.Laps;
+            CommitAttempt(currentRace);
             currentRace.Start = DateTime.Now;
             currentRace.End = default(DateTime);
             currentRace.AutoAssignNumbers = false;
@@ -778,6 +780,7 @@ namespace RaceLib
         {
             currentRace.PrimaryTimingSystemLocation = EventManager.Event.PrimaryTimingSystemLocation;
             currentRace.TargetLaps = EventManager.Event.Laps;
+            CommitAttempt(currentRace);
             currentRace.Start = startTime;
             currentRace.End = default(DateTime);
             currentRace.TotalPausedTime = TimeSpan.Zero;
@@ -912,7 +915,16 @@ namespace RaceLib
             return true;
         }
 
-        protected bool StartDetection(ref DateTime start)
+        private Guid candidateAttempt, candidateSession;
+
+        private void CommitAttempt(Race race)
+        {
+            race.AttemptId = candidateAttempt;
+            race.TimingSessionId = candidateSession;
+            race.AttemptNumber++;
+        }
+
+        protected bool StartDetection(ref DateTime start, bool resume = false)
         {
             Guid raceId = Guid.Empty;
             if (CurrentRace != null)
@@ -926,7 +938,11 @@ namespace RaceLib
                 bracketString = null;
             }
 
-            if (!TimingSystemManager.StartDetection(ref start, new StartMetaData(raceId, CurrentRace.RaceNumber, CurrentRace.RoundNumber, CurrentRace.RaceName, bracketString))) 
+            candidateAttempt = resume && CurrentRace.AttemptId != Guid.Empty ? CurrentRace.AttemptId : Guid.NewGuid();
+            candidateSession = Guid.NewGuid();
+            var metadata = new StartMetaData(raceId, CurrentRace.RaceNumber, CurrentRace.RoundNumber, CurrentRace.RaceName, bracketString)
+                { AttemptId = candidateAttempt, SessionId = candidateSession };
+            if (!TimingSystemManager.StartDetection(ref start, metadata))
             { 
                 return false;
             }
@@ -1117,6 +1133,7 @@ namespace RaceLib
         {
             Logger.RaceLog.LogCall(this, remove);
 
+            if (remove.Started) BeforeDiscard?.Invoke(remove, "removed");
             if (CurrentRace == remove)
             {
                 SetRace(null);
@@ -1316,6 +1333,8 @@ namespace RaceLib
 
             if (race != null)
             {
+                if (race.Started) race.AttemptNumber = Math.Max(1, race.AttemptNumber);
+                if (race.Started) BeforeDiscard?.Invoke(race, "reset");
                 using (IDatabase db = DatabaseFactory.Open(EventManager.EventId))
                 {
                     race.ResetRace(db);
@@ -2020,7 +2039,7 @@ namespace RaceLib
 
             DateTime start = toResume.Start;
 
-            if (!StartDetection(ref start))
+            if (!StartDetection(ref start, true))
                 return false;
 
             if (toResume.Ended)
@@ -2029,6 +2048,11 @@ namespace RaceLib
             }
 
 
+            toResume.AttemptId = candidateAttempt;
+            toResume.AttemptNumber = Math.Max(1, toResume.AttemptNumber);
+            toResume.TimingSessionId = candidateSession;
+            using (IDatabase db = DatabaseFactory.Open(EventManager.EventId))
+                db.Update(toResume);
             OnRaceResumed?.Invoke(toResume);
 
             return true;

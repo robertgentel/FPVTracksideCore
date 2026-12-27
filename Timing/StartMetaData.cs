@@ -18,6 +18,8 @@ namespace Timing
         }
 
         public string RaceName { get; set; }
+        public Guid AttemptId { get; set; }
+        public Guid SessionId { get; set; }
         public Guid RaceId { get; set; }
         public int RaceNumber { get; set; }
         public int RoundNumber { get; set; }

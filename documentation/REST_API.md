@@ -363,3 +363,11 @@ A call waits up to 15 s for the game loop; if FPVTrackside is frozen (a modal di
 ## 7. Versioning
 
 `/api/v1` only grows: new endpoints and new fields may appear, existing ones keep their meaning. Ignore fields you don't know. A breaking change would come as `/api/v2`, with v1 kept alongside it.
+
+## Discarded races
+
+When `discardedRaces: 1` is advertised, an Operator can read `GET /meeting/discarded`. Each item is a snapshot taken immediately before reset or removal, with event ID, snapshot ID, operation, time, full race and all detections. Reconcile against the current race before inferring that the operation completed. Race responses include `attemptId`, `attemptNumber` and `timingSessionId`. A resume changes only the session. Older saved races can have null identifiers.
+
+Capture requires the event server component to be loaded. It cannot restore historical resets made before installation. This is not a continuous recording of every correction.
+
+Build ApiSandbox in Debug and run `node ApiSandbox/test-discarded.mjs` on an isolated computer to check reset, removal and restart with a temporary demo event.

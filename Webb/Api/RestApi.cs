@@ -26,6 +26,8 @@ namespace Webb.Api
         public const string Prefix = "api/v1";
         public const int Version = 1;
 
+        private readonly Func<string> attemptDirectory;
+        private readonly Dictionary<string, int> eventCapabilities = new Dictionary<string, int>();
         private readonly EventManager eventManager;
         private readonly IRaceControl raceControl;
         private readonly Action<Action> invokeOnUIThread;
@@ -45,16 +47,19 @@ namespace Webb.Api
         public RestApi(EventManager eventManager, IRaceControl raceControl, Action<Action> invokeOnUIThread, Func<string> eventDirectory = null, IAppControl appControl = null, SoundManager soundManager = null)
         {
             this.eventManager = eventManager;
+            attemptDirectory = eventDirectory;
             this.raceControl = raceControl;
             this.app = appControl;
             this.soundManager = soundManager;
             this.invokeOnUIThread = invokeOnUIThread;
             stages = new StageService(eventManager, eventDirectory ?? (() => null), invokeOnUIThread);
+            RaceManager.BeforeDiscard += SaveDiscarded;
             Register();
         }
 
         public void Dispose()
         {
+            RaceManager.BeforeDiscard -= SaveDiscarded;
             stages?.Dispose();
         }
 
@@ -314,6 +319,8 @@ namespace Webb.Api
 
             RegisterStages();
             RegisterSync();
+            eventCapabilities["discardedRaces"] = 1;
+            Get("meeting/discarded", "Meeting sync", "Saved snapshots before reset or removal", typeof(DiscardedRaceDto), r => Discarded(), array: true).Role = ApiRole.Operator;
             RegisterApp();
             RegisterAccess();
 
@@ -554,6 +561,7 @@ namespace Webb.Api
         {
             return new ApiInfoDto
             {
+                Capabilities = attemptDirectory?.Invoke() == null ? new Dictionary<string, int>() : eventCapabilities,
                 Product = "FPVTrackside",
                 Version = (Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly()).GetName().Version?.ToString(),
                 ApiVersion = Version,
@@ -1238,6 +1246,9 @@ namespace Webb.Api
 
         private T Fill<T>(T dto, Race race) where T : RaceSummaryDto
         {
+            dto.AttemptId = race.AttemptId == Guid.Empty ? (Guid?)null : race.AttemptId;
+            dto.TimingSessionId = race.TimingSessionId == Guid.Empty ? (Guid?)null : race.TimingSessionId;
+            dto.AttemptNumber = race.Started ? Math.Max(1, race.AttemptNumber) : race.AttemptNumber;
             dto.Id = race.ID;
             dto.RoundId = race.Round?.ID ?? Guid.Empty;
             dto.RoundNumber = race.RoundNumber;
