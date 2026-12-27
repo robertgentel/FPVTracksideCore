@@ -364,12 +364,8 @@ A call waits up to 15 s for the game loop; if FPVTrackside is frozen (a modal di
 
 `/api/v1` only grows: new endpoints and new fields may appear, existing ones keep their meaning. Ignore fields you don't know. A breaking change would come as `/api/v2`, with v1 kept alongside it.
 
-## Discarded races
+## 8. Discarded runs
 
-History is opt-in for each event. A guarded transfer creates its private `Discarded` directory before adding heats. For standalone capture, create that directory inside the event folder before racing. Previewing heats, opening the server and ordinary local racing do not opt in. Retain the directory with the event.
+A guarded transfer enables history for the event. To opt in manually, create `Discarded` in the event folder. With `discardedRaces: 1`, Operators can read `GET /meeting/discarded` for races and crossings just before reset or removal. Check the current race to confirm completion. A resume keeps `attemptId` and `attemptNumber` but changes `timingSessionId`.
 
-When `discardedRaces: 1` is advertised, an Operator can read `GET /meeting/discarded`. Each item is a snapshot taken immediately before reset or removal, with event ID, snapshot ID, operation, time, full race and all detections. Reconcile against the current race before inferring that the operation completed. Race responses include `attemptId`, `attemptNumber` and `timingSessionId`. A resume changes only the session. Older saved races can have null identifiers.
-
-Capture requires the event server component to be loaded. It cannot restore historical resets made before installation. This is not a continuous recording of every correction.
-
-Build ApiSandbox in Debug and run `node ApiSandbox/test-discarded.mjs` on an isolated computer to check reset, removal and restart with a temporary demo event.
+If a snapshot fails, the screen continues and the API refuses the change. The API root reports `historyErrors`, the number of failed snapshots since opening the event.

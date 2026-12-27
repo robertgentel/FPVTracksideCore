@@ -61,6 +61,7 @@ namespace Webb.Api
     [Doc("What this server is and what it is running.")]
     public class ApiInfoDto
     {
+        [Doc("History snapshots lost since this event was opened.")] public int HistoryErrors { get; set; }
         [Doc("Optional, versioned extensions.")] public Dictionary<string, int> Capabilities { get; set; }
         [Doc("Always \"FPVTrackside\".")] public string Product { get; set; }
         [Doc("FPVTrackside build version.")] public string Version { get; set; }
@@ -145,9 +146,9 @@ namespace Webb.Api
     [Doc("A race (heat), without its laps.")]
     public class RaceSummaryDto
     {
-        public Guid? AttemptId { get; set; }
-        public Guid? TimingSessionId { get; set; }
-        public int AttemptNumber { get; set; }
+        [Doc("Run ID, retained across resumes. Null if unavailable.")] public Guid? AttemptId { get; set; }
+        [Doc("Most recent start or resume ID. Null if unavailable.")] public Guid? TimingSessionId { get; set; }
+        [Doc("Run number for this heat, starting at one. Zero before its first run.")] public int AttemptNumber { get; set; }
         [Doc("Race ID.")] public Guid Id { get; set; }
         [Doc("Round ID.")] public Guid RoundId { get; set; }
         [Doc("Round number.")] public int RoundNumber { get; set; }

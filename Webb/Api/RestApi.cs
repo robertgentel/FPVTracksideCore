@@ -128,7 +128,7 @@ namespace Webb.Api
                 req.Status = route.SuccessStatus;
                 req.Caller = route.Role > ApiRole.None ? ApiAuth.Require(context, route.Role) : ApiAuth.Identify(context);
 
-                result = route.OffUIThread ? route.Handler(req) : OnUIThread(() => route.Handler(req));
+                result = route.OffUIThread ? route.Handler(req) : OnUIThread(() => RunEventHandler(route, req));
 
                 // A handler that has to wait on something slow (OBS) returns a
                 // task; it is waited on here, off the UI thread.
@@ -563,6 +563,7 @@ namespace Webb.Api
             return new ApiInfoDto
             {
                 Capabilities = Capabilities(r.Caller.Role),
+                HistoryErrors = HistoryErrors,
                 Product = "FPVTrackside",
                 Version = (Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly()).GetName().Version?.ToString(),
                 ApiVersion = Version,
