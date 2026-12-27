@@ -4,22 +4,37 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 
 namespace Webb.Api
 {
     public class DiscardedRaceDto
     {
-        public Guid EventId { get; set; }
-        public Guid SnapshotId { get; set; }
-        public DateTime Saved { get; set; }
-        public string Operation { get; set; }
-        public RaceDto Race { get; set; }
-        public List<DetectionDto> Detections { get; set; }
+        [Doc("Event containing the race.")] public Guid EventId { get; set; }
+        [Doc("Unique ID of this observation.")] public Guid SnapshotId { get; set; }
+        [Doc("Time the snapshot was taken.")] public DateTime Saved { get; set; }
+        [Doc("Operation that triggered capture.")] public string Operation { get; set; }
+        [Doc("Race as observed at capture time.")] public RaceDto Race { get; set; }
+        [Doc("All crossings, including invalid detections.")] public List<DetectionDto> Detections { get; set; }
     }
 
     public partial class RestApi
     {
         private Guid recordingEvent;
+        private int historyErrors;
+        public int HistoryErrors => Volatile.Read(ref historyErrors);
+
+        private void CaptureHistory(Action capture, bool refuseOnFailure)
+        {
+            try { capture(); }
+            catch (Exception ex)
+            {
+                Interlocked.Increment(ref historyErrors);
+                try { Tools.Logger.RaceLog.LogException(this, "Race history unavailable", ex); }
+                catch { /* Logging may use the same full disk. */ }
+                if (refuseOnFailure) throw;
+            }
+        }
 
         // Guarded transfers create the private folder before adding any heats.
         // A standalone operator can also opt in by creating the folder. Once
@@ -30,7 +45,9 @@ namespace Webb.Api
             if (id == Guid.Empty) return false;
             if (id == recordingEvent) return true;
             string root = attemptDirectory?.Invoke();
-            if (root == null || !Directory.Exists(Path.Combine(root, "Discarded"))) return false;
+            if (root == null) return false;
+            string folder = Path.Combine(root, "Discarded");
+            if (!Directory.Exists(folder) && !File.Exists(folder)) return false;
             recordingEvent = id;
             return true;
         }
@@ -57,8 +74,12 @@ namespace Webb.Api
         // the subsequent reset succeeded (the process could stop in between).
         private void SaveDiscarded(Race race, string operation)
         {
+            CaptureHistory(() => CaptureDiscarded(race, operation), editor?.Api == this);
+        }
+
+        private void CaptureDiscarded(Race race, string operation)
+        {
             string root = attemptDirectory?.Invoke();
-            if (!HistoryEnabled()) return;
             if (root == null || !Directory.Exists(root) || race.Event?.ID != eventManager.EventId)
                 throw ApiException.Conflict("race history storage unavailable");
             var snapshot = new DiscardedRaceDto

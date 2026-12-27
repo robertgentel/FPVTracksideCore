@@ -364,24 +364,14 @@ A call waits up to 15 s for the game loop; if FPVTrackside is frozen (a modal di
 
 `/api/v1` only grows: new endpoints and new fields may appear, existing ones keep their meaning. Ignore fields you don't know. A breaking change would come as `/api/v2`, with v1 kept alongside it.
 
-## Discarded races
+## 8. Discarded runs
 
-History is opt-in for each event. A guarded transfer creates its private `Discarded` directory before adding heats. For standalone capture, create that directory inside the event folder before racing. Previewing heats, opening the server and ordinary local racing do not opt in. Retain the directory with the event.
+A guarded transfer enables history for the event. To opt in manually, create `Discarded` in the event folder. With `discardedRaces: 1`, Operators can read `GET /meeting/discarded` for races and crossings just before reset or removal. Check the current race to confirm completion. A resume keeps `attemptId` and `attemptNumber` but changes `timingSessionId`.
 
-When `discardedRaces: 1` is advertised, an Operator can read `GET /meeting/discarded`. Each item is a snapshot taken immediately before reset or removal, with event ID, snapshot ID, operation, time, full race and all detections. Reconcile against the current race before inferring that the operation completed. Race responses include `attemptId`, `attemptNumber` and `timingSessionId`. A resume changes only the session. Older saved races can have null identifiers.
+If a snapshot fails, the screen continues and the API refuses the change. The API root reports `historyErrors`, the number of failed snapshots since opening the event.
 
-Capture requires the event server component to be loaded. It cannot restore historical resets made before installation. This is not a continuous recording of every correction.
+## 9. Lap corrections
 
-Build ApiSandbox in Debug and run `node ApiSandbox/test-discarded.mjs` on an isolated computer to check reset, removal and restart with a temporary demo event.
+With `correctionHistory: 1`, Operators can read `GET /meeting/corrections`. Match the race and crossing snapshots by `correctionId` and `phase` (`before` or `after`). Reconcile incomplete pairs against the saved race.
 
-## Observed corrections
-
-Correction history follows the same event opt-in as discarded runs. Unchanged timing echoes and retries do not create additional corrections. With `correctionHistory: 1`, Operators can read `GET /meeting/corrections`. Each immutable entry contains `eventId`, `snapshotId`, `correctionId`, `phase`, `operation`, `saved`, `race` and `detections`. Pair the `before` and `after` phases by correction ID. They have distinct snapshot IDs. A missing after phase may indicate an interrupted edit. Reconcile it against the saved race. Capture covers manual lap edits and result changes on finished races while the API is subscribed. Retain the original timer evidence.
-
-When the API also advertises `correctionAttribution: 1`, both phases include five extra fields. Existing snapshots read back with all five fields null. Never infer an editor from the pilot, the current user or the detection validity classification.
-
-* `source` is `local` for a direct timer edit, `marshal` for an incoming marshal update and `rest` for an API edit. Only API edits have an `authVia` value.
-* `actorId` and `actor` identify the authenticated web account by GUID and name at edit time for `session` and `key` access. The name can be withheld if unsafe. A key identifies its owning account. Shared accounts cannot distinguish individual operators. Both fields are null for `this-computer`, `environment-token`, local edits and marshal updates. Request body fields cannot override the identity.
-* `reason` is an optional operator explanation. Under `/races/{raceId}`, `POST /laps`, `POST /lap-corrections` and `PATCH /detections/{detectionId}` accept a JSON `reason` such as `"Gate camera confirms a missed crossing"`. Omit it or send null if unavailable. Send one nonblank line of up to 240 UTF-16 code units including outer whitespace, which is trimmed for storage. Invalid reasons return HTTP 400 before editing. Keep secrets out of free text. Known token formats and the configured environment token are rejected. Display the explanation as untrusted plain text.
-
-Run `node ApiSandbox/test-corrections.mjs` after building ApiSandbox in Debug on an isolated test host. The test uses disposable demo events, authenticated REST requests and simulated local and marshal edits. It verifies evidence across reset and process restart.
+With `correctionAttribution: 1`, `source` is `local`, `marshal` or `rest`. Only authenticated web accounts supply `actorId` and `actor`. The laps, lap-corrections and detection edit endpoints accept an optional single-line `reason` of up to 240 characters.

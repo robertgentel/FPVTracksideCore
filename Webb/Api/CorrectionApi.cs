@@ -26,6 +26,7 @@ namespace Webb.Api
         // credentials, the request, or a user object to the history writer.
         private sealed class CorrectionEditor
         {
+            public RestApi Api;
             public Guid? ActorId;
             public string Actor;
             public string AuthVia;
@@ -44,7 +45,7 @@ namespace Webb.Api
                 var user = caller.Via == "session" || caller.Via == "key" ? caller.User : null;
                 editor = new CorrectionEditor
                 {
-                    AuthVia = caller.Via, ActorId = user?.Id,
+                    Api = this, AuthVia = caller.Via, ActorId = user?.Id,
                     Actor = user != null && SafeCorrectionText(user.Name) ? user.Name : null
                 };
                 return route.Handler(request);

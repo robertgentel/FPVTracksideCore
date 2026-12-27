@@ -59,6 +59,7 @@ try {
 let snapshots, raceId, attempt
 try {
   await sandbox(async (api, eventId, request) => {
+    assert.equal((await api('')).historyErrors, 0)
     const blocked = join(data, 'events', eventId, 'Discarded')
     assert.equal((await api('')).capabilities.discardedRaces, undefined)
     assert.ok(!existsSync(blocked))
@@ -76,6 +77,7 @@ try {
     assert.equal((await api('')).capabilities.discardedRaces, undefined)
     await api(root + '/reset', 'POST', {}, 500)
     await api('races/' + removed.id, 'DELETE', undefined, 500)
+    assert.equal((await api('')).historyErrors, 2)
     assert.deepEqual(await api(root), reset)
     assert.deepEqual(await api('races/' + removed.id), removed)
     unlinkSync(blocked)
@@ -84,6 +86,7 @@ try {
     assert.equal(cleared.attemptId, null)
     await api(root + '/reset', 'POST', {}) // Resetting an empty heat adds no evidence.
     await api('races/' + removed.id, 'DELETE')
+    assert.equal((await api('')).historyErrors, 2)
     snapshots = await api('meeting/discarded')
     assert.equal(snapshots.length, 2)
     const first = snapshots.find(s => s.operation === 'reset')
@@ -103,6 +106,7 @@ try {
     assert.equal(attempt.attemptNumber, 2)
   })
   await sandbox(async api => {
+    assert.equal((await api('')).historyErrors, 0)
     assert.deepEqual(await api('meeting/discarded'), snapshots)
     const root = 'races/' + raceId
     const saved = await api(root)

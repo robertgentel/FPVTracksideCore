@@ -567,6 +567,7 @@ namespace Webb.Api
             return new ApiInfoDto
             {
                 Capabilities = Capabilities(r.Caller.Role),
+                HistoryErrors = HistoryErrors,
                 Product = "FPVTrackside",
                 Version = (Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly()).GetName().Version?.ToString(),
                 ApiVersion = Version,
