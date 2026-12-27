@@ -135,7 +135,7 @@ namespace Webb.Api
             string root = attemptDirectory?.Invoke();
             if (root == null) return false;
             string folder = Path.Combine(root, "Discarded");
-            if (!Directory.Exists(folder) && !File.Exists(folder)) return false;
+            if (!Directory.Exists(folder)) return false;
             recordingEvent = id;
             return true;
         }

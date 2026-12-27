@@ -28,18 +28,18 @@ namespace ApiSandbox
         {
             int port = 8080;
             string data = Path.Combine(Directory.GetCurrentDirectory(), "sandbox-data");
-            bool fresh = false;
+            bool fresh = false, unstarted = false;
             for (int i = 0; i < args.Length; i++)
             {
                 switch (args[i])
                 {
                     case "--port": port = int.Parse(args[++i]); break;
                     case "--data": data = Path.GetFullPath(args[++i]); break;
-                    case "--unstarted": break; // Skip the completed sample races on first load.
+                    case "--unstarted": unstarted = true; break;
                     case "--fresh": fresh = true; break;
                     case "-h":
                     case "--help":
-                        Console.WriteLine("ApiSandbox [--port 8080] [--data DIR] [--fresh]");
+                        Console.WriteLine("ApiSandbox [--port 8080] [--data DIR] [--fresh] [--unstarted]");
                         return 0;
                 }
             }
@@ -79,7 +79,7 @@ namespace ApiSandbox
             Guid eventId = DemoEvent.FindOrCreate(eventDir);
             EventManager eventManager = loop.Run(() => new EventManager(profile));
             DemoEvent.Load(eventManager, eventId);
-            loop.Run(() => { DemoEvent.FillIfEmpty(eventManager, args.Contains("--unstarted")); return true; });
+            loop.Run(() => { DemoEvent.FillIfEmpty(eventManager, unstarted); return true; });
 
             loop.Every = () => eventManager.Update(new GameTime());
             UIEvents.Watch(eventManager);

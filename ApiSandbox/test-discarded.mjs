@@ -73,6 +73,11 @@ try {
     await api(enable, 'POST', {}, 400, environmentToken)
     await api(enable, 'POST', {eventId:crypto.randomUUID()}, 409, environmentToken)
     assert.ok(!existsSync(dir))
+    writeFileSync(dir, 'blocked', {flag:'wx'})
+    await api(enable, 'POST', {eventId}, 409, environmentToken)
+    assert.equal((await api('')).historyEnabled, false)
+    assert.equal((await api('')).historyErrors, 0)
+    unlinkSync(dir)
     await api('users/'+user.id, 'PATCH', {role:'operator'})
     assert.equal((await api('', 'GET', undefined, 200, key)).role, 'operator')
     const expected = {eventId, historyEnabled:true, historyStartedLate:false}
